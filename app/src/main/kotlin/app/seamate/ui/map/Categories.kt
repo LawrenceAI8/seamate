@@ -2,13 +2,11 @@ package app.seamate.ui.map
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
@@ -23,32 +21,21 @@ fun ShipSymbol(category: VesselCategory, size: Dp = 22.dp) {
     Image(shape, null, Modifier.size(size), colorFilter = ColorFilter.tint(LocalSea.current.of(category)))
 }
 
-/** One switch per ship type. A switched-off type is dimmed and loses its coloured border. */
-@Composable
-fun CategoryChips(hidden: Set<VesselCategory>, onToggle: (VesselCategory) -> Unit) {
-    val c = LocalSea.current
-    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(VesselCategory.entries) { cat ->
-            val on = cat !in hidden
-            FilterChip(on, { onToggle(cat) }, { Text(cat.short, style = Type.label) }, leadingIcon = { Box(Modifier.alpha(if (on) 1f else .4f)) { ShipSymbol(cat, 20.dp) } }, shape = RoundedCornerShape(50),
-                colors = FilterChipDefaults.filterChipColors(containerColor = c.ink.copy(alpha = .8f), labelColor = c.muted, selectedContainerColor = c.surface, selectedLabelColor = c.text),
-                border = FilterChipDefaults.filterChipBorder(true, on, borderColor = c.line, selectedBorderColor = c.of(cat), selectedBorderWidth = 1.5.dp),
-                modifier = Modifier.semantics { contentDescription = cat.label; stateDescription = if (on) "Shown" else "Hidden" })
-        }
-    }
-}
-
-private val VesselCategory.short get() = when (this) { VesselCategory.TUG -> "Tug, special"; VesselCategory.PLEASURE -> "Sailing, pleasure"; VesselCategory.HIGH_SPEED -> "High-speed"; VesselCategory.OTHER -> "Other"; else -> label }
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Legend(hidden: Set<VesselCategory>, onToggle: (VesselCategory) -> Unit, onShowAll: () -> Unit, onClose: () -> Unit) {
+fun ShipTypes(hidden: Set<VesselCategory>, onToggle: (VesselCategory) -> Unit, onHide: (Set<VesselCategory>) -> Unit, onClose: () -> Unit) {
     val c = LocalSea.current
-    ModalBottomSheet(onClose, containerColor = c.surface, contentColor = c.text) {
+    ModalBottomSheet(onClose, containerColor = c.surface, contentColor = c.text) { ShipTypeList(hidden, onToggle, onHide) }
+}
+
+@Composable
+fun ShipTypeList(hidden: Set<VesselCategory>, onToggle: (VesselCategory) -> Unit, onHide: (Set<VesselCategory>) -> Unit) {
+    val c = LocalSea.current
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                Text("Symbols on the map", Modifier.semantics { heading() }, style = Type.title)
-                if (hidden.isNotEmpty()) TextButton(onShowAll) { Text("Show all") }
+            Text("Ship types on the map", Modifier.semantics { heading() }, style = Type.title)
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(20.dp)) {
+                TextButton({ onHide(emptySet()) }, enabled = hidden.isNotEmpty(), contentPadding = PaddingValues(0.dp)) { Text("Select all") }
+                TextButton({ onHide(VesselCategory.entries.toSet()) }, enabled = hidden.size < VesselCategory.entries.size, contentPadding = PaddingValues(0.dp)) { Text("Select none") }
             }
             VesselCategory.entries.forEach { cat ->
                 Row(Modifier.fillMaxWidth().toggleable(cat !in hidden, role = androidx.compose.ui.semantics.Role.Switch) { onToggle(cat) }.heightIn(min = 48.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
@@ -61,7 +48,6 @@ fun Legend(hidden: Set<VesselCategory>, onToggle: (VesselCategory) -> Unit, onSh
             Note("A number is a group of ships. Tap it to zoom in.") { Box(Modifier.size(28.dp).border(1.5.dp, c.muted, CircleShape), Alignment.Center) { Text("12", style = Type.label) } }
             Note("Small dots are the world view. In crowded places it shows only some of the ships, and it is up to a minute older.") { Box(Modifier.size(6.dp).background(c.of(VesselCategory.CARGO), CircleShape)) }
         }
-    }
 }
 
 @Composable

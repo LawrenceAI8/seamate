@@ -1,4 +1,4 @@
-package app.seamate.ui.sources
+package app.seamate.ui.settings
 
 import android.content.*
 import androidx.compose.foundation.*

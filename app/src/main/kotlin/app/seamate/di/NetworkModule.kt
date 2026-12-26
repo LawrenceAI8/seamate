@@ -24,14 +24,14 @@ const val USER_AGENT = "SeaMate/${BuildConfig.VERSION_NAME} (${BuildConfig.CONTA
 @Module @InstallIn(SingletonComponent::class)
 object NetworkModule {
     @Provides @Singleton
-    fun http(keys: KeyVault): OkHttpClient = OkHttpClient.Builder()
+    fun http(keys: KeyVault, calls: Calls): OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
         .dispatcher(Dispatcher().apply { maxRequestsPerHost = 12 })
         .addInterceptor { chain ->
             val r = chain.request().newBuilder().header("User-Agent", USER_AGENT)
             // A key travels only to the service it belongs to, and never as part of an address. A key under test comes with the request.
             if (chain.request().header("Authorization") == null) Service.entries.find { chain.request().url.host in it.hosts }?.let(keys::read)?.let { r.header("Authorization", "Bearer $it") }
-            chain.proceed(r.build())
+            calls.counted(chain.request()) { chain.proceed(r.build()) }
         }.build()
 
     private fun retrofit(http: OkHttpClient, base: String) = Retrofit.Builder().baseUrl(base).client(http)

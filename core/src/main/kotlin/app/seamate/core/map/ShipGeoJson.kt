@@ -9,7 +9,8 @@ object ShipGeoJson {
     /** Name of the icon: the category's hull, or the round mark for ships whose direction isn't known. */
     fun icon(v: Vessel) = v.category.name + if (v.direction == null) "-still" else ""
 
-    fun of(ships: Collection<Vessel>, stale: (Vessel) -> Boolean = { false }): String = buildString(ships.size * 170 + 64) {
+    /** [logo] names the picture that stands above a ship, if there is one. */
+    fun of(ships: Collection<Vessel>, logo: (Vessel) -> String? = { null }, stale: (Vessel) -> Boolean = { false }): String = buildString(ships.size * 170 + 64) {
         append("""{"type":"FeatureCollection","features":[""")
         var first = true
         for (v in ships) {
@@ -19,6 +20,7 @@ object ShipGeoJson {
             append("""]},"properties":{"m":""").append(v.mmsi).append(""","c":""").append(v.category.ordinal).append(""","i":"""").append(icon(v))
             append("""","r":""").append((v.direction ?: 0.0).roundToInt()).append(""","n":""")
             quote(v.name ?: "")
+            logo(v)?.let { append(""","l":"""").append(it).append('"') }
             if (stale(v)) append(""","old":1""")
             append("}}")
         }

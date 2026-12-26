@@ -2,16 +2,21 @@
 
 An Android app that shows the world's ships live on a map, coloured by type. For personal, non-commercial use.
 
+Copyright © 2026 LawrenceAI. All rights reserved. See [LICENSE](LICENSE).
+
 **Not for navigation.** Ships can be missing, late or in the wrong place.
 
 ## What it does
 
 - **Map**: ships in 8 colours and shapes, turned the way they head. World view, numbered groups, and single ships with names close up. Dark and light. Optional sea marks.
-- **Filters**: switch ship types on and off, with a legend.
+- **Ship types**: switch them on and off one by one or all at once, with an explanation of the symbols (the funnel button).
 - **Search**: by name, IMO number (its check digit is tested) or MMSI.
-- **Ship details**: identity, voyage, position, register facts, a free photo with its credit, and the track of the last 24 hours.
-- **Near me**: ships around you, the nearest first. Your exact position never leaves the phone.
+- **Ship card**: tap a ship to see its name, speed, destination and the track of the last 24 hours. Pull the card up for identity, voyage, position, register facts and a free photo with its credit.
+- **Port names** next to the port codes that crews enter, such as "NLRTM, Rotterdam".
+- **Company logos** above ships and on their card, for 189 companies with 3,840 ships. They can be switched off.
+- **Near me**: the captain cat marks where you are, and a list shows the ships around you, the nearest first. Your exact position never leaves the phone.
 - **Offline**: every ship seen on the map is remembered and shown, faded when old.
+- **Settings**: theme, units (metric, nautical or imperial), logos, keys, and how many calls each service still allows.
 
 ## Data
 
@@ -22,7 +27,7 @@ An Android app that shows the world's ships live on a map, coloured by type. For
 | [Pelyr](https://dashboard.pelyr.com/stream) | free account | IMO search (2 a minute), a second live stream |
 | [VesselAPI](https://vesselapi.com) | free account | IMO search (150 a month) |
 
-Add keys in the app under **Data and keys** (the button at the right end of the search bar). They are stored encrypted with the Android Keystore and sent only to the service they belong to.
+Add keys in the app under **Settings** (the gear at the right end of the search bar). They are stored encrypted with the Android Keystore and sent only to the service they belong to.
 
 ### How an IMO number is found
 
@@ -71,6 +76,17 @@ Providers sit behind `VesselDataSource` and `ImoRegister`, so another one can be
 - Open Waters is a young service without a promise of uptime.
 - Pelyr and VesselAPI are built from their documentation and sample answers. Their first real test is your key.
 
+## Port names and logos
+
+Both are part of the app and cost no requests. To renew them, delete the cache folder and run:
+
+```
+python tools/build-ports.py <code-list.csv from github.com/datasets/un-locode>
+python tools/build-logos.py <cache folder>          # needs numpy and pillow
+```
+
+Only logo files listed in `tools/logos-checked.txt` are used, because each has to be looked at first: some files are photos or belong to companies that no longer exist. AIS doesn't say who runs a ship. That comes from Wikidata, by IMO number, or from the way some fleets name their ships ("MSC ...", "CMA CGM ..."). A ship that changed hands can keep an old logo until Wikidata knows.
+
 ## Before you publish it
 
 - **Put a server of your own between the app and the services.** Then keys stay on the server and never on users' phones, one allowance serves everyone, and answers can be cached. Pelyr's terms ask for this.
@@ -78,6 +94,4 @@ Providers sit behind `VesselDataSource` and `ImoRegister`, so another one can be
 
 ## Credits
 
-- Ship positions: Open Waters AIS and its volunteer receivers (ODbL), AISHub contributors, the Norwegian Coastal Administration (NLOD 2.0), Fintraffic / digitraffic.fi (CC BY 4.0), and Pelyr when its key is set.
-- Ship facts: Wikidata (CC0). Photos: Wikimedia Commons, each with its photographer and licence.
-- Maps: OpenFreeMap, OpenMapTiles, OpenStreetMap contributors, OpenSeaMap.
+See [NOTICE.md](NOTICE.md).

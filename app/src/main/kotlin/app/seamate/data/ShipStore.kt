@@ -20,7 +20,8 @@ class ShipStore @Inject constructor(db: ShipDb) {
         val now = System.currentTimeMillis()
         launch { ships.forgetPositions(now - 30 * DAY); ships.forgetTracks(now - 2 * DAY) }
         launch { heard.collect { list -> synchronized(waiting) { list.forEach { waiting[it.mmsi] = it } } } }
-        try { while (true) { delay(5_000); flush() } } finally { withContext(NonCancellable) { flush() } }
+        // Once started, a flush is never broken off, or the ships in it would be lost.
+        try { while (true) { delay(5_000); withContext(NonCancellable) { flush() } } } finally { withContext(NonCancellable) { flush() } }
     }
 
     suspend fun save(list: List<Vessel>) = withContext(Dispatchers.IO) {

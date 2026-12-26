@@ -1,5 +1,6 @@
 package app.seamate.map
 
+import android.graphics.Bitmap
 import android.graphics.RectF
 import android.net.Uri
 import app.seamate.core.map.ShipGeoJson
@@ -30,6 +31,7 @@ class ShipLayer(private val style: Style, private val c: SeaColors) {
     private val ships = GeoJsonSource("ships", GeoJsonOptions().withCluster(true).withClusterMaxZoom(CLUSTER_ZOOM).withClusterRadius(34).withClusterMinPoints(5).withMaxZoom(16))
     private val chosen = GeoJsonSource("chosen")
     private val track = GeoJsonSource("track")
+    private val logos = HashSet<String>()
 
     init {
         ShipIcons.all(c).forEach { (name, b) -> style.addImage(name, b) }
@@ -46,6 +48,8 @@ class ShipLayer(private val style: Style, private val c: SeaColors) {
         style.addLayer(SymbolLayer("ships", "ships").withProperties(*icon(), iconSize(size(1f)), iconOpacity(switchCase(has("old"), literal(.45f), literal(1f)))).apply { setFilter(not(has("point_count"))) })
         style.addLayer(SymbolLayer("names", "ships").withProperties(textField(get("n")), textFont(FONT), textSize(11.5f), textColor(c.text.hex), textHaloColor(c.ink.hex), textHaloWidth(1.2f),
             textAnchor("top"), textOffset(arrayOf(0f, 1.3f)), textOptional(true)).apply { setFilter(not(has("point_count"))); minZoom = 11.5f })
+        // Logos stand above their ship and stay upright. Where they would cover each other, only some are shown.
+        style.addLayer(SymbolLayer("logos", "ships").withProperties(iconImage(get("l")), iconAnchor("bottom"), iconOffset(arrayOf(0f, -17f)), iconRotationAlignment("viewport"), iconPadding(3f)).apply { setFilter(all(has("l"), not(has("point_count")))); minZoom = LOGO_ZOOM })
         style.addLayer(CircleLayer("chosen-ring", "chosen").withProperties(circleColor(c.accent.hex), circleOpacity(.22f), circleRadius(22f), circleStrokeColor(c.accent.hex), circleStrokeWidth(2f)))
         style.addLayer(SymbolLayer("chosen", "chosen").withProperties(*icon(), iconSize(1f)))
     }
@@ -59,8 +63,11 @@ class ShipLayer(private val style: Style, private val c: SeaColors) {
     private fun byRun(): Expression = VesselCategory.RUNS.let { runs -> step(coalesce(get("type"), literal(0)), literal(c.of(runs[0].second).hex), *runs.drop(1).map { stop(it.first, c.of(it.second).hex) }.toTypedArray()) }
 
     fun show(geoJson: String) = ships.setGeoJson(geoJson)
+    /** The logos among [ids] that the map doesn't have yet. */
+    fun missing(ids: Collection<String>) = ids.filterNot(logos::contains)
+    fun add(more: Map<String, Bitmap>) { if (more.isNotEmpty()) { style.addImages(HashMap(more.mapKeys { logoName(it.key) })); logos += more.keys } }
     fun showWorld(on: Boolean) = style.getLayer("world")!!.setProperties(visibility(if (on) Property.VISIBLE else Property.NONE))
-    fun showNear(on: Boolean) = listOf("groups", "group-counts", "ships", "names").forEach { style.getLayer(it)!!.setProperties(visibility(if (on) Property.VISIBLE else Property.NONE)) }
+    fun showNear(on: Boolean) = listOf("groups", "group-counts", "ships", "names", "logos").forEach { style.getLayer(it)!!.setProperties(visibility(if (on) Property.VISIBLE else Property.NONE)) }
 
     /** The chosen ship is drawn on its own, so it stays visible inside a group and in the world view. */
     fun showChosen(v: Vessel?) = chosen.setGeoJson(ShipGeoJson.of(listOfNotNull(v)))
@@ -76,11 +83,16 @@ class ShipLayer(private val style: Style, private val c: SeaColors) {
     companion object {
         /** Up to this zoom, ships close to each other are drawn as one group. */
         const val CLUSTER_ZOOM = 7
+        /** Further out, logos would only cover each other. */
+        const val LOGO_ZOOM = 9f
+        fun logoName(id: String) = "logo-$id"
         private val FONT = arrayOf("Noto Sans Regular")
 
         /** The nearest thing inside a 48 dp square around the finger. */
         fun hit(map: MapLibreMap, at: LatLng, density: Float): Hit? {
             val p = map.projection.toScreenLocation(at); val r = 24 * density
+            // A logo belongs to its own ship, also when another one is nearer.
+            map.queryRenderedFeatures(p, "logos").firstOrNull()?.getNumberProperty("m")?.let { return Hit.Ship(it.toInt()) }
             val found = map.queryRenderedFeatures(RectF(p.x - r, p.y - r, p.x + r, p.y + r), "ships", "groups", "world").mapNotNull { f ->
                 val g = f.geometry() as? Point ?: return@mapNotNull null; val ll = LatLng(g.latitude(), g.longitude()); val q = map.projection.toScreenLocation(ll)
                 val hit = if (f.hasProperty("point_count")) Hit.Cluster(ll) else (f.getNumberProperty("m") ?: f.getNumberProperty("mmsi"))?.let { Hit.Ship(it.toInt()) }

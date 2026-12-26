@@ -5,6 +5,7 @@ import app.seamate.core.geo.*
 import app.seamate.core.ship.*
 import app.seamate.core.source.FeedException
 import app.seamate.data.*
+import app.seamate.ui.ship.*
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
@@ -16,7 +17,7 @@ import javax.inject.Inject
 data class Move(val pos: LatLon, val zoom: Double? = null)
 
 @HiltViewModel
-class MapViewModel @Inject constructor(val settings: Settings, val online: Online, val http: OkHttpClient, val feed: LiveFeed, private val ships: Ships, private val locator: Locator) : ViewModel() {
+class MapViewModel @Inject constructor(val settings: Settings, val online: Online, val http: OkHttpClient, val feed: LiveFeed, val lists: Lists, private val ships: Ships, private val locator: Locator) : ViewModel() {
     val me = MutableStateFlow<Me?>(null)
     val notice = MutableStateFlow<String?>(null)
     /** True while the map background is missing and only the app's own layers are drawn. */
@@ -32,24 +33,29 @@ class MapViewModel @Inject constructor(val settings: Settings, val online: Onlin
     /** When the newest of those ships was heard. */
     val newestMs = MutableStateFlow(0L)
     suspend fun remembered(box: Box): List<Vessel> = ships.rememberedAround(box)
-    val trackOn = MutableStateFlow(false)
-    /** Where the chosen ship was during the last 24 hours, when the user asked for it. */
+    /** Everything about the chosen ship, once its card was pulled up. */
+    val details = MutableStateFlow<DetailsState?>(null)
+    private var loading: Job? = null
+    /** What became of the chosen ship's track. */
+    val trackNote = MutableStateFlow<String?>(null)
+    /** Where the chosen ship was during the last 24 hours. */
     val track = MutableStateFlow<List<TrackPoint>>(emptyList())
     private var locating: Job? = null
     private var centreNext = false
 
     init {
-        viewModelScope.launch { chosen.map { it?.mmsi }.distinctUntilChanged().collectLatest { if (it == null) trackOn.value = false else ships.news(it).collect { new -> chosen.update { c -> if (c?.mmsi == new.mmsi) c.with(new) else c } } } }
-        viewModelScope.launch { combine(chosen.map { it?.mmsi }.distinctUntilChanged(), trackOn) { m, on -> m.takeIf { on } }.distinctUntilChanged().collectLatest { track.value = emptyList(); if (it != null) follow(it) } }
+        viewModelScope.launch { chosen.map { it?.mmsi }.distinctUntilChanged().collectLatest { if (it != null) ships.news(it).collect { new -> chosen.update { c -> if (c?.mmsi == new.mmsi) c.with(new) else c } } } }
+        viewModelScope.launch { chosen.map { it?.mmsi }.distinctUntilChanged().collectLatest { track.value = emptyList(); trackNote.value = null; if (it != null) follow(it) } }
     }
 
     private suspend fun follow(mmsi: Int) = coroutineScope {
         launch { chosen.collect { v -> if (v?.mmsi == mmsi) v.pos?.let { p -> if (track.value.isNotEmpty() && v.posMs > track.value.last().ms) { track.update { it + TrackPoint(p, v.posMs) }; ships.saveTrack(mmsi, TrackPoint(p, v.posMs)) } } } }
-        val points = try { ships.track(mmsi) } catch (e: FeedException) { notice.value = "The track can't be loaded right now."; trackOn.value = false; return@coroutineScope }
+        trackNote.value = "Loading its track"
+        val points = try { ships.track(mmsi) } catch (e: FeedException) { trackNote.value = "Its track can't be loaded right now"; return@coroutineScope }
         // The track may end before the last known position.
         val now = chosen.value?.takeIf { it.mmsi == mmsi && it.pos != null && it.posMs > (points.lastOrNull()?.ms ?: 0) }?.let { TrackPoint(it.pos!!, it.posMs) }
         track.value = points + listOfNotNull(now)
-        if (track.value.size < 2) { notice.value = "No track is known for the last 24 hours."; trackOn.value = false }
+        trackNote.value = if (track.value.size < 2) "No track is known for the last 24 hours" else "The line is its track of the last 24 hours"
     }
 
     fun look(box: Box) { view.value = box; feed.look(box) }
@@ -60,6 +66,16 @@ class MapViewModel @Inject constructor(val settings: Settings, val online: Onlin
             ships.known(mmsi)?.let(::add)
             // The world tiles and the position reports leave out much of what the service knows.
             if (chosen.value?.let { it.mmsi == mmsi && (it.pos == null || it.name == null) } == true) try { ships.details(mmsi)?.let { add(it.vessel) } } catch (e: FeedException) { /* The sheet shows what is known. */ }
+        }
+    }
+    /** Asks for each ship once, when its card is pulled up, or again after a failure. */
+    fun loadDetails() {
+        val v = chosen.value ?: return
+        details.value.let { if (it?.vessel?.mmsi == v.mmsi && !it.failed) return }
+        loading?.cancel(); details.value = DetailsState(v)
+        loading = viewModelScope.launch {
+            // What the services know better also belongs on the short card.
+            launch { details.filterNotNull().map { it.vessel }.distinctUntilChanged().collect(::add) }.let { ships.load(v.mmsi, details); it.cancel() }
         }
     }
     private fun add(v: Vessel) = chosen.update { c -> if (c?.mmsi == v.mmsi) v.with(c) else c }

@@ -19,7 +19,7 @@ class SearchTest {
     @Test fun ages() {
         val now = 1_000_000_000_000
         assertEquals(listOf("just now", "5 min ago", "3 h ago", "1 day ago", "4 days ago"), listOf(30, 300, 10_900, 100_000, 350_000).map { Ago.of(now - it * 1_000L, now) }); assertEquals("just now", Ago.of(now + 5_000, now))
-        assertEquals("005°", Measure.degrees(4.6)); assertEquals("000°", Measure.degrees(359.7)); assertEquals("16 m", Measure.metres(16.0)); assertEquals("15.8 m", Measure.metres(15.8))
+        assertEquals("005°", Measure.degrees(4.6)); assertEquals("000°", Measure.degrees(359.7)); assertEquals("16 m", Measure.length(16.0, Units.METRIC)); assertEquals("15.8 m", Measure.length(15.8, Units.METRIC))
         assertEquals("22° 06.491' N, 017° 33.301' W", Measure.position(LatLon(22.108178, -17.555016))); assertEquals("51° 00.000' S, 003° 00.000' E", Measure.position(LatLon(-50.9999999, 2.9999999)))
     }
 

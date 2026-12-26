@@ -18,8 +18,8 @@ android {
         applicationId = "app.seamate"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
         buildConfigField("String", "CONTACT", "\"${providers.gradleProperty("seamate.contact").get()}\"")
         // Faster emulator builds: -Pabi=x86_64.
         providers.gradleProperty("abi").orNull?.let { ndk { abiFilters += it } }

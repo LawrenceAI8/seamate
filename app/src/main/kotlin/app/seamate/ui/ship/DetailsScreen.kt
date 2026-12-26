@@ -36,74 +36,84 @@ import javax.inject.Inject
 /** [failed]: the service didn't answer, so only what the phone remembers is shown. */
 data class DetailsState(val vessel: Vessel, val facts: Particulars? = null, val photo: Photo? = null, val loading: Boolean = true, val failed: Boolean = false)
 
+/** Fills [state] with everything the services know about this ship, first what the phone remembers and last the photo. */
+suspend fun Ships.load(mmsi: Int, state: MutableStateFlow<DetailsState?>) {
+    fun change(how: (DetailsState) -> DetailsState) = state.update { s -> s?.takeIf { it.vessel.mmsi == mmsi }?.let(how) ?: s }
+    change { it.copy(loading = true, failed = false) }
+    known(mmsi)?.let { v -> change { it.copy(vessel = v.with(it.vessel)) } }
+    val d = try { details(mmsi).also { d -> change { it.copy(vessel = d?.vessel?.with(it.vessel) ?: it.vessel, facts = d?.particulars, loading = false) } } }
+        catch (e: FeedException) { change { it.copy(loading = false, failed = true) }; null }
+    val photo = photo(d ?: VesselDetails(state.value?.vessel?.takeIf { it.mmsi == mmsi } ?: Vessel(mmsi))); change { it.copy(photo = photo) }
+}
+
+/** A page of its own is only used for ships that can't be shown on the map. All others have the card there. */
 @HiltViewModel
 class DetailsViewModel @Inject constructor(private val ships: Ships, saved: SavedStateHandle) : ViewModel() {
     private val mmsi = saved.toRoute<Details>().mmsi
-    val state = MutableStateFlow(DetailsState(Vessel(mmsi)))
+    val state = MutableStateFlow<DetailsState?>(DetailsState(Vessel(mmsi)))
 
     init {
-        viewModelScope.launch { ships.news(mmsi).collect { v -> state.update { it.copy(vessel = it.vessel.with(v)) } } }
+        viewModelScope.launch { ships.news(mmsi).collect { v -> state.update { it?.copy(vessel = it.vessel.with(v)) } } }
         load()
     }
 
-    fun load() {
-        state.update { it.copy(loading = true, failed = false) }
-        viewModelScope.launch {
-            ships.known(mmsi)?.let { v -> state.update { it.copy(vessel = v.with(it.vessel)) } }
-            val d = try { ships.details(mmsi).also { d -> state.update { it.copy(vessel = d?.vessel?.with(it.vessel) ?: it.vessel, facts = d?.particulars, loading = false) } } }
-                catch (e: FeedException) { state.update { it.copy(loading = false, failed = true) }; null }
-            val photo = ships.photo(d ?: VesselDetails(state.value.vessel)); state.update { it.copy(photo = photo) }
-        }
-    }
+    fun load() { viewModelScope.launch { ships.load(mmsi, state) } }
 }
 
 @Composable
-fun DetailsScreen(vm: DetailsViewModel, onBack: () -> Unit, onMap: (Vessel, track: Boolean) -> Unit) {
+fun DetailsScreen(vm: DetailsViewModel, onBack: () -> Unit, onMap: (Vessel) -> Unit) {
     val s by vm.state.collectAsStateWithLifecycle()
-    ShipDetails(s, onBack, vm::load, onMap)
+    s?.let { ShipDetails(it, onBack, vm::load, onMap) }
 }
 
 @Composable
-fun ShipDetails(s: DetailsState, onBack: () -> Unit, onRetry: () -> Unit, onMap: (Vessel, track: Boolean) -> Unit) {
-    val c = LocalSea.current; val v = s.vessel; val now = rememberNow(); val links = LocalUriHandler.current
+fun ShipDetails(s: DetailsState, onBack: () -> Unit, onRetry: () -> Unit, onMap: (Vessel) -> Unit) {
+    val c = LocalSea.current; val v = s.vessel
     Page(v.title, onBack) {
-        if (s.loading) LinearProgressIndicator(Modifier.fillMaxWidth().semantics { contentDescription = "Loading details" }, trackColor = c.ink)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp).wrapContentWidth().widthIn(max = 640.dp)) {
-            Picture(s) { runCatching { links.openUri(it) } }
             Row(Modifier.padding(vertical = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 ShipSymbol(v.category, 32.dp)
                 Column { Text(VesselCategory.describe(v.type), style = Type.value); Text(v.flag?.let { "${Mmsi.emoji(it)} ${Mmsi.countryName(it)}" } ?: "Flag not known", style = Type.body, color = c.muted) }
             }
-            if (s.failed) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("The ship service can't be reached. This is what your phone remembers.", Modifier.weight(1f), style = Type.body, color = c.alert); TextButton(onRetry) { Text("Try again") }
-            }
-            if (v.pos != null) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
-                Button({ onMap(v, false) }, Modifier.weight(1f)) { Text("Show on map") }
-                OutlinedButton({ onMap(v, true) }, Modifier.weight(1f), colors = ButtonDefaults.outlinedButtonColors(contentColor = c.text)) { Text("Show track") }
-            }
-            SelectionContainer {
-                Column {
-                    Section("Now")
-                    if (v.pos == null) Text(if (s.loading) "Looking for its last position." else "No position is known for this ship. No receiver has heard it lately.", style = Type.body, color = c.muted)
-                    else {
-                        Line("Last update", Ago.of(v.posMs, now)); Line("Speed", Measure.knots(v.sog)); Line("Course", v.cog?.let { "${Measure.degrees(it)} ${Geo.compass(it)}" }); Line("Heading", v.heading?.let { "${Measure.degrees(it.toDouble())} ${Geo.compass(it.toDouble())}" })
-                        Line("Status", Words.nav(v.nav)); Line("Position", Measure.position(v.pos!!))
-                    }
-                    Section("Voyage, as entered by the crew")
-                    Line("Destination", v.destination); Line("Arrival", Words.eta(v.eta, now)?.atOffset(ZoneOffset.UTC)?.format(ARRIVAL)); Line("Draught", Measure.metres(v.draught))
-                    Section("Ship")
-                    Line("IMO", v.imo?.let { if (v.imoSure) "$it" else "$it, unconfirmed" }); Line("MMSI", "%09d".format(Locale.ROOT, v.mmsi)); Line("Call sign", v.callsign); Line("Type", v.type?.takeIf { it > 0 }?.let { "${VesselCategory.describe(it)} (AIS $it)" })
-                    Line("Size", v.length?.let { l -> v.beam?.let { "$l m long, $it m wide" } ?: "$l m long" })
-                    s.facts?.let { f ->
-                        Section("From the registers")
-                        Line("Kind", f.kind?.replaceFirstChar(Char::uppercase), true); Line("Built", listOfNotNull(f.built?.toString(), f.builder).joinToString(", ").ifEmpty { null }, true); Line("Owner", f.owner, true); Line("Operator", f.operator, true)
-                        Line("Home port", f.homePort, true); Line("Gross tonnage", f.grossTonnage?.let(Measure::count), true); Line("Deadweight", f.deadweight?.let { "${Measure.count(it)} t" }, true)
-                    }
+            CompanyLine(v, Modifier.padding(bottom = 12.dp))
+            if (v.pos != null) Button({ onMap(v) }, Modifier.fillMaxWidth().padding(bottom = 12.dp)) { Text("Show on map") }
+            ShipFacts(s, onRetry)
+        }
+    }
+}
+
+/** Photo, position, voyage and register facts of a ship. */
+@Composable
+fun ShipFacts(s: DetailsState, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    val c = LocalSea.current; val v = s.vessel; val now = rememberNow(); val links = LocalUriHandler.current; val units = LocalUnits.current
+    Column(modifier) {
+        if (s.loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = 8.dp).semantics { contentDescription = "Loading details" }, trackColor = c.raised)
+        Picture(s) { runCatching { links.openUri(it) } }
+        if (s.failed) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("The ship service can't be reached. This is what your phone remembers.", Modifier.weight(1f), style = Type.body, color = c.alert); TextButton(onRetry) { Text("Try again") }
+        }
+        SelectionContainer {
+            Column {
+                Section("Now")
+                if (v.pos == null) Text(if (s.loading) "Looking for its last position." else "No position is known for this ship. No receiver has heard it lately.", style = Type.body, color = c.muted)
+                else {
+                    Line("Last update", Ago.of(v.posMs, now)); Line("Speed", Measure.speed(v.sog, units)); Line("Course", v.cog?.let { "${Measure.degrees(it)} ${Geo.compass(it)}" }); Line("Heading", v.heading?.let { "${Measure.degrees(it.toDouble())} ${Geo.compass(it.toDouble())}" })
+                    Line("Status", Words.nav(v.nav)); Line("Position", Measure.position(v.pos!!))
+                }
+                Section("Voyage, as entered by the crew")
+                Line("Destination", destinationOf(v)); Line("Arrival", Words.eta(v.eta, now)?.atOffset(ZoneOffset.UTC)?.format(ARRIVAL)); Line("Draught", Measure.length(v.draught, units))
+                Section("Ship")
+                Line("Flag", v.flag?.let { "${Mmsi.emoji(it)} ${Mmsi.countryName(it)}" }); Line("IMO", v.imo?.let { if (v.imoSure) "$it" else "$it, unconfirmed" }); Line("MMSI", "%09d".format(Locale.ROOT, v.mmsi)); Line("Call sign", v.callsign); Line("Type", v.type?.takeIf { it > 0 }?.let { "${VesselCategory.describe(it)} (AIS $it)" })
+                Line("Size", Measure.length(v.length?.toDouble(), units)?.let { l -> Measure.length(v.beam?.toDouble(), units)?.let { "$l long, $it wide" } ?: "$l long" })
+                s.facts?.let { f ->
+                    Section("From the registers")
+                    Line("Kind", f.kind?.replaceFirstChar(Char::uppercase), true); Line("Built", listOfNotNull(f.built?.toString(), f.builder).joinToString(", ").ifEmpty { null }, true); Line("Owner", f.owner, true); Line("Operator", f.operator, true)
+                    Line("Home port", f.homePort, true); Line("Gross tonnage", f.grossTonnage?.let(Measure::count), true); Line("Deadweight", f.deadweight?.let { "${Measure.count(it)} t" }, true)
                 }
             }
-            s.facts?.wikipedia?.let { TextButton({ runCatching { links.openUri(it) } }, contentPadding = PaddingValues(0.dp)) { Text("Read about it on Wikipedia") } }
-            Text("Received over AIS and not checked. Not for navigation." + if (s.facts != null) " Register facts from Wikidata." else "", Modifier.padding(top = 16.dp), style = Type.label, color = c.muted)
         }
+        s.facts?.wikipedia?.let { TextButton({ runCatching { links.openUri(it) } }, contentPadding = PaddingValues(0.dp)) { Text("Read about it on Wikipedia") } }
+        Text("Received over AIS and not checked. Not for navigation." + if (s.facts != null) " Register facts from Wikidata." else "", Modifier.padding(top = 16.dp), style = Type.label, color = c.muted)
     }
 }
 

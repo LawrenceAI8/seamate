@@ -9,7 +9,7 @@ import javax.inject.*
 
 /** Everything the app can find out about ships, from the live map, the phone's memory and the services together. */
 @Singleton
-class Ships @Inject constructor(private val feed: LiveFeed, private val store: ShipStore, private val online: Online, private val wikidata: WikidataRegister, pelyr: PelyrRegister, vesselApi: VesselApiRegister) {
+class Ships @Inject constructor(private val feed: LiveFeed, private val store: ShipStore, private val online: Online, private val wikidata: WikidataRegister, private val calls: Calls, pelyr: PelyrRegister, vesselApi: VesselApiRegister) {
     private val resolver = ImoResolver(store::byImo, listOf(wikidata, pelyr, vesselApi)) { feed.source.vessel(it)?.vessel }
 
     /** Ships heard in [box] in the last half hour, which is a small area apart from the map. */
@@ -33,6 +33,8 @@ class Ships @Inject constructor(private val feed: LiveFeed, private val store: S
 
     /** The last 24 hours. Without a connection, the part that was fetched before. */
     suspend fun track(mmsi: Int): List<TrackPoint> = try {
+        // Looking at many ships in a row can use up what the service allows in a minute.
+        while (calls.tracks.waitMs() > 0) kotlinx.coroutines.delay(calls.tracks.waitMs())
         feed.source.track(mmsi).also { store.saveTrack(mmsi, it) }.ifEmpty { store.track(mmsi) }
     } catch (e: FeedException) { store.track(mmsi).ifEmpty { throw e } }
     suspend fun saveTrack(mmsi: Int, p: TrackPoint) = store.saveTrack(mmsi, listOf(p))

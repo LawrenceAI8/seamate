@@ -57,10 +57,10 @@ class PelyrRegister @Inject constructor(private val api: RegistersApi, private v
 }
 
 @Singleton
-class VesselApiRegister @Inject constructor(private val api: RegistersApi, private val keys: KeyVault, private val settings: Settings) : ImoRegister {
+class VesselApiRegister @Inject constructor(private val api: RegistersApi, private val keys: KeyVault) : ImoRegister {
     override val label = Service.VESSEL_API.label
     override val usable get() = keys.has(Service.VESSEL_API)
-    override suspend fun find(imo: Int): List<Vessel> = listOfNotNull(read({ api.vesselApi(imo).also { r -> r.headers()["X-RateLimit-Remaining"]?.toIntOrNull()?.let { settings.vesselApiLeft.value = it } } }, VesselApi::vessel))
+    override suspend fun find(imo: Int): List<Vessel> = listOfNotNull(read({ api.vesselApi(imo) }, VesselApi::vessel))
 }
 
 enum class KeyCheck { WORKS, REFUSED, /** The service gave no clear answer, so the key is stored without a check. */ UNKNOWN }
