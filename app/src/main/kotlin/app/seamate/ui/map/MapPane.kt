@@ -9,6 +9,7 @@ import androidx.lifecycle.*
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.seamate.core.geo.*
 import app.seamate.core.map.ShipGeoJson
+import app.seamate.core.source.LiveFleet
 import app.seamate.map.*
 import app.seamate.ui.theme.*
 import kotlinx.coroutines.*
@@ -81,7 +82,7 @@ private fun connect(owner: LifecycleOwner, map: MapLibreMap, style: Style, c: Se
             launch { vm.chosen.collect(ships::showChosen) }
             launch { vm.track.collect(ships::showTrack) }
             // The world tiles stay until the first live answer for a region is there, so the map is never empty in between.
-            launch { vm.feed.state.map { it.world to (it.world || it.loading) }.distinctUntilChanged().collect { (far, tiles) -> ships.showNear(!far); ships.showWorld(tiles) } }
+            launch { combine(vm.feed.state, vm.fromMemory) { s, memory -> (s.world && !memory) to ((s.world || s.loading) && !memory) }.distinctUntilChanged().collect { (far, tiles) -> ships.showNear(!far); ships.showWorld(tiles) } }
             launch { vm.settings.hidden.collect(ships::filterWorld) }
             launch { drawShips(ships, vm) { moving } }
         }
@@ -94,15 +95,18 @@ private fun connect(owner: LifecycleOwner, map: MapLibreMap, style: Style, c: Se
 private suspend fun drawShips(layer: ShipLayer, vm: MapViewModel, moving: () -> Boolean) {
     var drawn: Any? = null
     while (true) {
-        val box = vm.view.value; val far = vm.feed.state.value.world; val hidden = vm.settings.hidden.value
-        val now = listOf(vm.feed.fleet.version, box, far, hidden)
+        val box = vm.view.value; val memory = vm.fromMemory.value; val far = vm.feed.state.value.world && !memory; val hidden = vm.settings.hidden.value
+        val now = listOf(vm.feed.fleet.version, box, far, hidden, memory)
         var pause = 250L
         if (box != null && now != drawn && !moving()) {
             drawn = now
             if (far) vm.count.value = null else {
                 val (n, text) = withContext(Dispatchers.Default) {
-                    val around = vm.feed.fleet.inside(box.scaled(1.6)).filter { it.category !in hidden } // Some more than visible, so that a small move doesn't uncover an empty edge.
-                    around.count { it.pos!! in box } to ShipGeoJson.of(around)
+                    val area = box.scaled(1.6) // Some more than visible, so that a small move doesn't uncover an empty edge.
+                    val around = (if (memory) vm.remembered(area) else vm.feed.fleet.inside(area)).filter { it.category !in hidden }
+                    val seen = around.filter { it.pos!! in box }; vm.newestMs.value = seen.maxOfOrNull { it.posMs } ?: 0
+                    val old = System.currentTimeMillis() - LiveFleet.STALE_MS
+                    seen.size to ShipGeoJson.of(around) { it.posMs < old }
                 }
                 while (moving()) delay(50)
                 layer.show(text); vm.count.value = n

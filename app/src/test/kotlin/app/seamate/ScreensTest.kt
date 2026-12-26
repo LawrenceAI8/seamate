@@ -3,10 +3,14 @@ package app.seamate
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.compose.runtime.*
 import app.seamate.core.geo.LatLon
+import app.seamate.core.map.NearShip
 import app.seamate.core.ship.*
 import app.seamate.data.Service
 import app.seamate.data.net.KeyCheck
+import app.seamate.ui.map.MemoryBanner
+import app.seamate.ui.near.*
 import app.seamate.ui.search.*
 import app.seamate.ui.ship.*
 import app.seamate.ui.sources.*
@@ -44,6 +48,23 @@ class ScreensTest {
         ui.onNodeWithText("Save key").performClick(); ui.onNodeWithText("Paste your key first.").assertExists()
         ui.onNode(hasSetTextAction()).performTextInput("made-up-value-for-this-test"); ui.onNodeWithText("Save key").performClick()
         ui.onNodeWithText("Pelyr didn't accept this key", substring = true).assertExists(); assertEquals(0, stored)
+    }
+
+    @Test fun `without a location there is a way to allow it, and no list`() {
+        var asked = 0; ui.setContent { SeaTheme { NearContent(false, false, NearState(), null, {}, { asked++ }) {} } }
+        ui.onNodeWithText("Use my location").performClick(); assertEquals(1, asked)
+    }
+
+    @Test fun `ships near me, from the service and from memory`() {
+        var s by mutableStateOf(NearState(listOf(NearShip(ship, 3.24, 91.0)))); ui.setContent { SeaTheme { NearContent(true, true, s, null, {}, {}) {} } }
+        ui.onNodeWithText("3.2 NM E", substring = true).assertIsDisplayed(); ui.onNodeWithText("within 25 NM", substring = true).assertIsDisplayed()
+        s = s.copy(remembered = true, offline = true); ui.onNodeWithText("Offline.", substring = true).assertIsDisplayed()
+        s = NearState(emptyList(), 100); ui.onNodeWithText("No ships within 100 NM").assertIsDisplayed()
+    }
+
+    @Test fun `the offline banner tells the age`() {
+        ui.setContent { SeaTheme { MemoryBanner(true, 1_234, System.currentTimeMillis() - 7_300_000) } }
+        ui.onNodeWithText("Offline").assertIsDisplayed(); ui.onNodeWithText("1,234 ships from this phone's memory, the newest from 2 h ago", substring = true).assertIsDisplayed()
     }
 
     @Test fun `sources are credited`() {

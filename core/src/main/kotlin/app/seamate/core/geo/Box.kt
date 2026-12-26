@@ -18,6 +18,13 @@ data class Box(val south: Double, val west: Double, val north: Double, val east:
         return if (w >= 360) Box(s, -180.0, n, 180.0) else Box(s, Geo.wrapLon(c.lon - w / 2), n, Geo.wrapLon(c.lon + w / 2))
     }
 
+    /** Rounded outwards to tenths of a degree. The middle of a precise box around the user would give away where they are. */
+    fun coarse(): Box {
+        fun down(v: Double) = Math.floor(v * 10 + 1e-6) / 10
+        fun up(v: Double) = Math.ceil(v * 10 - 1e-6) / 10 + 0.0 // Turns -0.0 into 0.0.
+        return if (width >= 359.8) Box(down(south), -180.0, up(north), 180.0) else Box(down(south), down(west), up(north), up(east))
+    }
+
     /** Services don't understand a box across the date line, so it becomes two. */
     fun split() = if (west <= east) listOf(this) else listOf(copy(east = 180.0), copy(west = -180.0))
 

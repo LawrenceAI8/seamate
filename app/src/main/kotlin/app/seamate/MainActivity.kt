@@ -12,6 +12,7 @@ import androidx.navigation.compose.*
 import app.seamate.core.ship.Vessel
 import app.seamate.data.*
 import app.seamate.ui.map.*
+import app.seamate.ui.near.NearScreen
 import app.seamate.ui.search.*
 import app.seamate.ui.ship.*
 import app.seamate.ui.sources.*
@@ -23,6 +24,7 @@ import javax.inject.Inject
 @Serializable object OnMap
 @Serializable object Finder
 @Serializable object DataAndKeys
+@Serializable object NearMe
 @Serializable data class Details(val mmsi: Int)
 
 @AndroidEntryPoint
@@ -44,12 +46,13 @@ class MainActivity : ComponentActivity() {
                     // The map stays loaded below the other screens.
                     MapPane(vm, Modifier.fillMaxSize())
                     NavHost(nav, OnMap, Modifier.fillMaxSize(), enterTransition = { fadeIn(tween(180)) }, exitTransition = { fadeOut(tween(120)) }) {
-                        composable<OnMap> { MapScreen(vm, { nav.navigate(Finder) { launchSingleTop = true } }, { nav.navigate(DataAndKeys) { launchSingleTop = true } }) { nav.navigate(Details(it)) { launchSingleTop = true } } }
+                        composable<OnMap> { MapScreen(vm, { nav.navigate(Finder) { launchSingleTop = true } }, { nav.navigate(DataAndKeys) { launchSingleTop = true } }, { nav.navigate(NearMe) { launchSingleTop = true } }) { nav.navigate(Details(it)) { launchSingleTop = true } } }
                         composable<Finder> {
                             // A ship without a known position can't be shown on the map, so its details open instead.
                             SearchScreen(hiltViewModel(), ::back, { nav.navigate(DataAndKeys) }) { v -> if (v.pos != null) showOnMap(v) else nav.navigate(Details(v.mmsi)) }
                         }
                         composable<Details> { DetailsScreen(hiltViewModel(), ::back) { v, track -> showOnMap(v); if (track) vm.trackOn.value = true } }
+                        composable<NearMe> { NearScreen(vm, hiltViewModel(), ::back, ::showOnMap) }
                         composable<DataAndKeys> { SourcesScreen(hiltViewModel(), ::back) }
                     }
                 }

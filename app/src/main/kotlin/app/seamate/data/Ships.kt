@@ -1,5 +1,6 @@
 package app.seamate.data
 
+import app.seamate.core.geo.Box
 import app.seamate.core.ship.*
 import app.seamate.core.source.*
 import app.seamate.data.net.*
@@ -10,6 +11,11 @@ import javax.inject.*
 @Singleton
 class Ships @Inject constructor(private val feed: LiveFeed, private val store: ShipStore, private val online: Online, private val wikidata: WikidataRegister, pelyr: PelyrRegister, vesselApi: VesselApiRegister) {
     private val resolver = ImoResolver(store::byImo, listOf(wikidata, pelyr, vesselApi)) { feed.source.vessel(it)?.vessel }
+
+    /** Ships heard in [box] in the last half hour, which is a small area apart from the map. */
+    suspend fun around(box: Box): List<Vessel> { feed.fleet.hear(feed.snapshot(box.coarse())).let { store.save(it) }; return feed.fleet.inside(box).filter { it.posMs > System.currentTimeMillis() - LiveFleet.STALE_MS } }
+    /** Without a service: what this phone has seen, however old. */
+    suspend fun rememberedAround(box: Box): List<Vessel> = (store.inside(box) + feed.fleet.inside(box)).groupBy { it.mmsi }.map { it.value.reduce(Vessel::with) }
 
     /** Reports about one ship, as they arrive. */
     fun news(mmsi: Int): Flow<Vessel> = feed.heard.mapNotNull { list -> list.lastOrNull { it.mmsi == mmsi } }

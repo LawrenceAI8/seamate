@@ -27,6 +27,11 @@ class MapViewModel @Inject constructor(val settings: Settings, val online: Onlin
     /** Number of ships in view, or null while the world tiles are shown, which can't be counted. */
     val count = MutableStateFlow<Int?>(null)
     val chosen = MutableStateFlow<Vessel?>(null)
+    /** True while no service answers and the map shows the ships this phone remembers, of any age. */
+    val fromMemory: StateFlow<Boolean> = combine(online.now, feed.state) { on, s -> !on || s.trouble == Trouble.UNREACHABLE && s.live.isEmpty() }.stateIn(viewModelScope, SharingStarted.Eagerly, !online.now.value)
+    /** When the newest of those ships was heard. */
+    val newestMs = MutableStateFlow(0L)
+    suspend fun remembered(box: Box): List<Vessel> = ships.rememberedAround(box)
     val trackOn = MutableStateFlow(false)
     /** Where the chosen ship was during the last 24 hours, when the user asked for it. */
     val track = MutableStateFlow<List<TrackPoint>>(emptyList())

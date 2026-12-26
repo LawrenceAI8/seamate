@@ -26,13 +26,25 @@ class LiveFeed @Inject constructor(source: VesselDataSource, private val pelyr: 
     val heard = MutableSharedFlow<List<Vessel>>(extraBufferCapacity = 64)
 
     private class Fetched(val box: Box, val atMs: Long, val ships: Int)
-    private var fetched: Fetched? = null
-    private var lastRequestMs = 0L
+    @Volatile private var fetched: Fetched? = null
+    @Volatile private var nextRequestMs = 0L
+    /** Until when a service asked to be left alone. It outlives every change of the map, because services lock out apps that ignore it. */
+    private val quietUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    private fun quietMs(what: String) = (quietUntil[what] ?: 0) - System.currentTimeMillis()
+    private fun note(what: String, e: FeedException) { if (e.status == 429 || e.retryAfterMs != null) quietUntil[what] = System.currentTimeMillis() + (e.retryAfterMs ?: 60_000) }
+
+    /** All ships in [box]. Every question for an area goes through here, so that the limits hold for all of them together. */
+    suspend fun snapshot(box: Box): List<Vessel> {
+        quietMs(AREAS).let { if (it > 0) throw FeedException("asked to wait", 429, it) }
+        nextRequestMs = System.currentTimeMillis() + 3_600L * box.split().size // At most 20 a minute are allowed.
+        return try { source.snapshot(box) } catch (e: FeedException) { note(AREAS, e); throw e }
+    }
 
     fun look(box: Box) { visible.value = box }
 
     /** Works until cancelled. Meant to run only while the map can be seen. */
-    suspend fun run() = coroutineScope {
+    suspend fun run() = withContext(Dispatchers.Default) {
         launch { store.keep(heard) }
         val plans = combine(visible.filterNotNull().debounce(500), keys.stored) { box, _ -> AreaPlanner.plan(box, source.capabilities().areaCap) }.stateIn(this)
         val areas = plans.filterIsInstance<Plan.Live>().map { it.watch }
@@ -50,12 +62,11 @@ class LiveFeed @Inject constructor(source: VesselDataSource, private val pelyr: 
             online.wait()
             val now = System.currentTimeMillis()
             val have = fetched?.takeIf { plan.watch in it.box }
-            val due = maxOf(have?.let { it.atMs + AreaPlanner.refreshMs(it.ships) } ?: 0, lastRequestMs + 3_200) // At most 20 areas a minute are allowed.
+            val due = maxOf(have?.let { it.atMs + AreaPlanner.refreshMs(it.ships) } ?: 0, nextRequestMs)
             if (due > now) { delay(due - now); continue }
             if (have == null) state.update { it.copy(loading = true) }
-            lastRequestMs = now
             try {
-                val ships = source.snapshot(plan.fetch)
+                val ships = snapshot(plan.fetch)
                 tell(fleet.hear(ships)); fetched = Fetched(plan.fetch, now, ships.size); backoff.reset()
                 state.update { it.copy(loading = false, trouble = null, updatedMs = now) }
                 Log.i(TAG, "area ${"%.1f".format(plan.fetch.area)} sq deg: ${ships.size} ships in ${System.currentTimeMillis() - now} ms")
@@ -71,6 +82,7 @@ class LiveFeed @Inject constructor(source: VesselDataSource, private val pelyr: 
         val backoff = Backoff()
         while (true) {
             online.wait()
+            quietMs(from.name).let { if (it > 0) delay(it) }
             val batch = ArrayList<Vessel>()
             try {
                 coroutineScope {
@@ -78,12 +90,12 @@ class LiveFeed @Inject constructor(source: VesselDataSource, private val pelyr: 
                     val flush = launch { while (true) { delay(500); val b = synchronized(batch) { batch.toList().also { batch.clear() } }; if (b.isNotEmpty()) { tell(fleet.hear(introduced(b))); state.update { it.copy(updatedMs = System.currentTimeMillis()) } } } }
                     // A connection can die without a word. Even quiet areas have a report within a few minutes, or a new connection does no harm.
                     from.stream(boxes).timeout(kotlin.time.Duration.parse("4m")).collect { e ->
-                        when (e) { FeedEvent.Connected -> { backoff.reset(); state.update { it.copy(live = it.live + from.name) }; Log.i(TAG, "${from.name}: stream connected") }; is FeedEvent.Heard -> synchronized(batch) { batch += e.vessel } }
+                        when (e) { FeedEvent.Connected -> { Log.i(TAG, "${from.name}: stream connected"); backoff.reset(); state.update { it.copy(live = it.live + from.name) } }; is FeedEvent.Heard -> synchronized(batch) { batch += e.vessel } }
                     }
                     flush.cancel()
                 }
             } catch (e: TimeoutCancellationException) { Log.w(TAG, "${from.name}: stream silent")
-            } catch (e: FeedException) { state.update { it.copy(live = it.live - from.name) }; Log.w(TAG, "${from.name}: stream ended: ${e.message}"); online.pause(if (e.status == 401 || e.status == 403) 600_000 else backoff.next(e.retryAfterMs)) }
+            } catch (e: FeedException) { note(from.name, e); state.update { it.copy(live = it.live - from.name) }; Log.w(TAG, "${from.name}: stream ended: ${e.message}"); online.pause(if (e.status == 401 || e.status == 403) 600_000 else backoff.next(e.retryAfterMs)) }
             state.update { it.copy(live = it.live - from.name) }
         }
     } finally { state.update { it.copy(live = it.live - from.name) } }
@@ -104,5 +116,5 @@ class LiveFeed @Inject constructor(source: VesselDataSource, private val pelyr: 
 
     private fun tell(ships: List<Vessel>) { if (ships.isNotEmpty()) heard.tryEmit(ships) }
 
-    private companion object { const val TAG = "SeaMateFeed" }
+    private companion object { const val TAG = "SeaMateFeed"; const val AREAS = "areas" }
 }

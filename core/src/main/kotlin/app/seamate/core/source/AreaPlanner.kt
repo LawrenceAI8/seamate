@@ -15,7 +15,8 @@ object AreaPlanner {
     private const val MARGIN = 1.4
 
     /** [cap] is the largest area the service allows, in square degrees. */
-    fun plan(visible: Box, cap: Double): Plan {
+    fun plan(seen: Box, cap: Double): Plan {
+        val visible = seen.coarse()
         if (visible.area >= cap * .98) return Plan.World
         // Stays just below the limit, because rounding at the service could push it over.
         val room = sqrt(cap * .98 / visible.area.coerceAtLeast(1e-9))

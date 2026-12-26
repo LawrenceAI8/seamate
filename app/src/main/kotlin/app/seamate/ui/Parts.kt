@@ -43,6 +43,6 @@ fun ShipRow(v: Vessel, note: String?, modifier: Modifier = Modifier, warning: St
             Text(listOfNotNull(VesselCategory.describe(v.type), v.imo?.takeIf { v.imoSure }?.let { "IMO $it" }, v.name?.let { "MMSI ${v.mmsi}" }).joinToString(", "), style = Type.label, color = c.muted)
             warning?.let { Text(it, style = Type.label, color = c.alert) }
         }
-        note?.let { Text(it, style = Type.label, color = c.muted) }
+        note?.let { Text(it, style = Type.label, color = c.muted, textAlign = androidx.compose.ui.text.style.TextAlign.End) }
     }
 }
