@@ -1,18 +1,23 @@
 package app.seamate.map
 
 import android.graphics.*
+import androidx.compose.ui.graphics.toArgb
 import app.seamate.core.ship.VesselCategory
 import app.seamate.core.ship.VesselCategory.*
+import app.seamate.ui.theme.SeaColors
 import kotlin.math.*
 
 /** The app's own ship shapes, seen from above with the bow up. Each category has its own, so that colour is never the only difference. */
 object ShipIcons {
     const val BASE_DP = 32f
     private const val PX = 96
-    private const val FIELD = 8
+    private const val EDGE = 4
 
-    /** Every icon the map needs, encoded as distance fields so that it can tint and outline them. */
-    fun all(): Map<String, Bitmap> = VesselCategory.entries.flatMap { listOf(it.name to field(shape(it)), "${it.name}-still" to field(still())) }.toMap()
+    /**
+     * Every icon the map needs, with colour and outline already in it. The map could tint plain shapes itself, but then it draws
+     * each ship twice, which shows when thousands are in view.
+     */
+    fun all(c: SeaColors): Map<String, Bitmap> = VesselCategory.entries.flatMap { listOf(it.name to paint(shape(it), c.of(it).toArgb(), c.ink.toArgb()), "${it.name}-still" to paint(still(), c.of(it).toArgb(), c.ink.toArgb())) }.toMap()
 
     fun shape(c: VesselCategory): Bitmap = draw { hull, cut ->
         when (c) {
@@ -42,18 +47,13 @@ object ShipIcons {
     }
     private fun poly(vararg p: Float) = Path().apply { moveTo(p[0], p[1]); for (i in 2 until p.size step 2) lineTo(p[i], p[i + 1]); close() }
 
-    /** MapLibre expects the shape's edge at alpha 191 with an 8 pixel falloff. */
-    private fun field(src: Bitmap): Bitmap {
-        val a = IntArray(PX * PX).also { src.getPixels(it, 0, PX, 0, 0, PX, PX) }; val out = IntArray(PX * PX)
-        for (y in 0 until PX) for (x in 0 until PX) {
-            val inside = a[y * PX + x] ushr 24 > 127
-            var best = FIELD.toFloat()
-            for (dy in -FIELD..FIELD) for (dx in -FIELD..FIELD) {
-                val nx = x + dx; val ny = y + dy
-                if ((nx in 0 until PX && ny in 0 until PX && a[ny * PX + nx] ushr 24 > 127) != inside) best = min(best, hypot(dx.toFloat(), dy.toFloat()))
-            }
-            out[y * PX + x] = Color.argb((255 * (.75f - (if (inside) .5f - best else best - .5f) / FIELD)).toInt().coerceIn(0, 255), 255, 255, 255)
+    private fun paint(shape: Bitmap, colour: Int, edge: Int): Bitmap {
+        val b = Bitmap.createBitmap(PX, PX, Bitmap.Config.ARGB_8888); val mask = shape.extractAlpha()
+        Canvas(b).apply {
+            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = edge }
+            for (i in 0 until 16) drawBitmap(mask, EDGE * cos(i * PI / 8).toFloat(), EDGE * sin(i * PI / 8).toFloat(), p)
+            drawBitmap(mask, 0f, 0f, p.apply { color = colour })
         }
-        return Bitmap.createBitmap(out, PX, PX, Bitmap.Config.ARGB_8888).apply { density = 160 * PX / BASE_DP.toInt() }
+        return b.apply { density = 160 * PX / BASE_DP.toInt() }
     }
 }

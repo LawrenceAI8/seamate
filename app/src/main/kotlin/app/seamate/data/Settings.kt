@@ -1,6 +1,7 @@
 package app.seamate.data
 
 import android.content.Context
+import app.seamate.core.ship.VesselCategory
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.*
 import javax.inject.*
@@ -20,6 +21,11 @@ class Settings @Inject constructor(@ApplicationContext context: Context) {
     val seamarks = Choice("seamarks", false)
     /** Whether the reason for the location request was shown already. */
     val locationExplained = Choice("location-explained", false)
+
+    /** Ship categories the user switched off. */
+    val hidden = MutableStateFlow(prefs.getStringSet("hidden", null).orEmpty().mapNotNull { n -> VesselCategory.entries.find { it.name == n } }.toSet())
+    fun toggle(c: VesselCategory) = hide(hidden.value.let { if (c in it) it - c else it + c })
+    fun hide(all: Set<VesselCategory>) { hidden.value = all; prefs.edit().putStringSet("hidden", all.map { it.name }.toSet()).apply() }
 
     /** Where the map was last: latitude, longitude, zoom. */
     var camera: Triple<Double, Double, Double>

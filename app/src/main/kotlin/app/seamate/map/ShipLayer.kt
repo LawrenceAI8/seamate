@@ -1,6 +1,5 @@
 package app.seamate.map
 
-import android.graphics.Bitmap
 import android.graphics.RectF
 import android.net.Uri
 import app.seamate.core.map.ShipGeoJson
@@ -27,13 +26,13 @@ sealed interface Hit {
  * Ships as layers of the map itself, never as views: dots from ready-made tiles for the whole world, numbered groups for a region,
  * and turned icons close up.
  */
-class ShipLayer(private val style: Style, private val c: SeaColors, icons: Map<String, Bitmap>) {
+class ShipLayer(private val style: Style, private val c: SeaColors) {
     private val ships = GeoJsonSource("ships", GeoJsonOptions().withCluster(true).withClusterMaxZoom(CLUSTER_ZOOM).withClusterRadius(34).withClusterMinPoints(5).withMaxZoom(16))
     private val chosen = GeoJsonSource("chosen")
     private val track = GeoJsonSource("track")
 
     init {
-        icons.forEach { (name, b) -> style.addImage(name, b, true) }
+        ShipIcons.all(c).forEach { (name, b) -> style.addImage(name, b) }
         style.addSource(VectorSource("world", Uri.parse(OpenWatersSource.WORLD_TILES)).apply { setMinimumTileUpdateInterval(60_000L) })
         listOf(ships, chosen, track).forEach(style::addSource)
 
@@ -52,10 +51,10 @@ class ShipLayer(private val style: Style, private val c: SeaColors, icons: Map<S
     }
 
     private fun icon() = arrayOf(iconImage(get("i")), iconRotate(get("r")), iconRotationAlignment("map"), iconAllowOverlap(true), iconIgnorePlacement(true),
-        iconColor(byCategory()), iconHaloColor(c.ink.hex), iconHaloWidth(1f))
+        // Otherwise the map sorts all ships anew for every frame while it moves.
+        symbolZOrder(Property.SYMBOL_Z_ORDER_SOURCE))
     private fun size(times: Float) = interpolate(linear(), zoom(), stop(5, .5f * times), stop(9, .62f * times), stop(13, .9f * times), stop(16, 1.25f * times))
 
-    private fun byCategory(): Expression = match(get("c"), literal(c.of(VesselCategory.OTHER).hex), *VesselCategory.entries.map { stop(it.ordinal, c.of(it).hex) }.toTypedArray())
     /** The world tiles carry the bare type number. */
     private fun byRun(): Expression = VesselCategory.RUNS.let { runs -> step(coalesce(get("type"), literal(0)), literal(c.of(runs[0].second).hex), *runs.drop(1).map { stop(it.first, c.of(it.second).hex) }.toTypedArray()) }
 

@@ -29,7 +29,6 @@ fun MapPane(vm: MapViewModel, modifier: Modifier = Modifier) {
             .minZoomPreference(1.0).maxZoomPreference(18.0).tiltGesturesEnabled(false).rotateGesturesEnabled(false).compassEnabled(false).logoEnabled(false)
             .attributionEnabled(false).foregroundLoadColor(android.graphics.Color.TRANSPARENT)).apply { onCreate(null) }
     }
-    val icons = remember { ShipIcons.all() }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var host by remember { mutableStateOf<MapHost?>(null) }
 
@@ -47,7 +46,7 @@ fun MapPane(vm: MapViewModel, modifier: Modifier = Modifier) {
             }
         }
         owner.lifecycle.addObserver(watch)
-        view.getMapAsync { m -> map = m; host = MapHost(owner.lifecycleScope, view, m, vm.online, vm.http, { vm.mapFailed.value = it }) { style, c -> connect(owner, m, style, c, vm, icons, view, density) } }
+        view.getMapAsync { m -> map = m; host = MapHost(owner.lifecycleScope, view, m, vm.online, vm.http, { vm.mapFailed.value = it }) { style, c -> connect(owner, m, style, c, vm, view, density) } }
         onDispose { owner.lifecycle.removeObserver(watch); host?.close(); view.onPause(); view.onStop(); view.onDestroy() }
     }
     LaunchedEffect(owner) { owner.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.feed.run() } }
@@ -60,10 +59,12 @@ fun MapPane(vm: MapViewModel, modifier: Modifier = Modifier) {
 }
 
 /** Draws the app's layers on a freshly loaded style and keeps them current until the returned function is called. */
-private fun connect(owner: LifecycleOwner, map: MapLibreMap, style: Style, c: SeaColors, vm: MapViewModel, icons: Map<String, Bitmap>, view: MapView, density: Float): () -> Unit {
-    val ships = ShipLayer(style, c, icons); val me = MeLayer(style, c)
+private fun connect(owner: LifecycleOwner, map: MapLibreMap, style: Style, c: SeaColors, vm: MapViewModel, view: MapView, density: Float): () -> Unit {
+    val ships = ShipLayer(style, c); val me = MeLayer(style, c)
     fun look() = vm.look(map.box(view, density))
-    val idle = MapLibreMap.OnCameraIdleListener { look() }
+    var moving = false
+    val idle = MapLibreMap.OnCameraIdleListener { moving = false; look() }
+    val start = MapLibreMap.OnCameraMoveStartedListener { moving = true }
     val click = MapLibreMap.OnMapClickListener { at ->
         when (val hit = ShipLayer.hit(map, at, density)) {
             is Hit.Ship -> vm.choose(hit.mmsi)
@@ -72,7 +73,7 @@ private fun connect(owner: LifecycleOwner, map: MapLibreMap, style: Style, c: Se
         }
         true
     }
-    map.addOnCameraIdleListener(idle); map.addOnMapClickListener(click); look()
+    map.addOnCameraIdleListener(idle); map.addOnCameraMoveStartedListener(start); map.addOnMapClickListener(click); look()
     val job = owner.lifecycleScope.launch {
         owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             launch { vm.me.collect(me::show) }
@@ -80,26 +81,29 @@ private fun connect(owner: LifecycleOwner, map: MapLibreMap, style: Style, c: Se
             launch { vm.chosen.collect(ships::showChosen) }
             // The world tiles stay until the first live answer for a region is there, so the map is never empty in between.
             launch { vm.feed.state.map { it.world to (it.world || it.loading) }.distinctUntilChanged().collect { (far, tiles) -> ships.showNear(!far); ships.showWorld(tiles) } }
-            launch { drawShips(ships, vm) }
+            launch { vm.settings.hidden.collect(ships::filterWorld) }
+            launch { drawShips(ships, vm) { moving } }
         }
     }
-    return { job.cancel(); map.removeOnCameraIdleListener(idle); map.removeOnMapClickListener(click) }
+    return { job.cancel(); map.removeOnCameraIdleListener(idle); map.removeOnCameraMoveStartedListener(start); map.removeOnMapClickListener(click) }
 }
 
-/** Redraws at most once a second, and less often when there is much to draw. Nothing is done while nothing changes. */
-private suspend fun drawShips(layer: ShipLayer, vm: MapViewModel) {
+/** Redraws at most once a second, and less often when there is much to draw. Nothing is done while nothing changes, or while the
+ * user moves the map, because taking in new data then would make the movement stutter. */
+private suspend fun drawShips(layer: ShipLayer, vm: MapViewModel, moving: () -> Boolean) {
     var drawn: Any? = null
     while (true) {
-        val box = vm.view.value; val far = vm.feed.state.value.world
-        val now = listOf(vm.feed.fleet.version, box, far)
+        val box = vm.view.value; val far = vm.feed.state.value.world; val hidden = vm.settings.hidden.value
+        val now = listOf(vm.feed.fleet.version, box, far, hidden)
         var pause = 250L
-        if (box != null && now != drawn) {
+        if (box != null && now != drawn && !moving()) {
             drawn = now
             if (far) vm.count.value = null else {
                 val (n, text) = withContext(Dispatchers.Default) {
-                    val around = vm.feed.fleet.inside(box.scaled(1.6)) // Some more than visible, so that a small move doesn't uncover an empty edge.
+                    val around = vm.feed.fleet.inside(box.scaled(1.6)).filter { it.category !in hidden } // Some more than visible, so that a small move doesn't uncover an empty edge.
                     around.count { it.pos!! in box } to ShipGeoJson.of(around)
                 }
+                while (moving()) delay(50)
                 layer.show(text); vm.count.value = n
                 pause = if (text.length > 400_000) 2_500 else 1_000
             }

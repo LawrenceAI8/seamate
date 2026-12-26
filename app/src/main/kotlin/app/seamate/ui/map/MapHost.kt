@@ -57,8 +57,8 @@ class MapHost(private val scope: CoroutineScope, view: MapView, private val map:
     private fun drop() { disconnect?.invoke(); disconnect = null }
     private fun attach(style: Style, tint: Boolean) {
         drop()
-        // By default the map library fades labels after every change, drawing dozens of frames each time a ship moves.
-        style.transition = TransitionOptions(0, 0, false)
+        // By default the map library fades symbols after every change, drawing dozens of frames each time a ship moves.
+        style.transition = TransitionOptions(300, 0, false)
         if (tint) MapTint.apply(style, night == true)
         disconnect = connect(style, colours())
     }
