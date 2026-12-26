@@ -39,6 +39,8 @@ dependencies {
     implementation(libs.maplibre)
     implementation(libs.okhttp)
     implementation(libs.location)
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.serialization)
     implementation(libs.hilt.android)
     implementation(libs.hilt.navigation)
     ksp(libs.hilt.compiler)
