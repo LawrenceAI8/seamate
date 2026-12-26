@@ -22,6 +22,11 @@ class Settings @Inject constructor(@ApplicationContext context: Context) {
     /** Whether the reason for the location request was shown already. */
     val locationExplained = Choice("location-explained", false)
 
+    /** Calls left this month at VesselAPI, as it said last. -1 before the first answer. */
+    val vesselApiLeft = MutableStateFlow(prefs.getInt("vesselapi-left", -1))
+
+    init { vesselApiLeft.onEach { if (it >= 0) prefs.edit().putInt("vesselapi-left", it).apply() }.launchIn(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default)) }
+
     /** Ship categories the user switched off. */
     val hidden = MutableStateFlow(prefs.getStringSet("hidden", null).orEmpty().mapNotNull { n -> VesselCategory.entries.find { it.name == n } }.toSet())
     fun toggle(c: VesselCategory) = hide(hidden.value.let { if (c in it) it - c else it + c })

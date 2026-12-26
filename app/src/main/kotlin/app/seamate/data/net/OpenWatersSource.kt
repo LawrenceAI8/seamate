@@ -9,6 +9,7 @@ import kotlinx.coroutines.channels.*
 import kotlinx.coroutines.flow.*
 import okhttp3.*
 import retrofit2.http.*
+import retrofit2.http.Query
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import javax.inject.*

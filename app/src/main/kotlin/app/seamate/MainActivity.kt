@@ -3,14 +3,27 @@ package app.seamate
 import android.os.Bundle
 import androidx.activity.*
 import androidx.activity.compose.setContent
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.navigation.compose.*
+import app.seamate.core.ship.Vessel
 import app.seamate.data.*
 import app.seamate.ui.map.*
+import app.seamate.ui.search.*
+import app.seamate.ui.ship.*
+import app.seamate.ui.sources.*
 import app.seamate.ui.theme.SeaTheme
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.serialization.Serializable
 import javax.inject.Inject
+
+@Serializable object OnMap
+@Serializable object Finder
+@Serializable object DataAndKeys
+@Serializable data class Details(val mmsi: Int)
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -24,7 +37,22 @@ class MainActivity : ComponentActivity() {
         setContent {
             SeaTheme {
                 val vm = hiltViewModel<MapViewModel>()
-                Box { MapPane(vm, Modifier.fillMaxSize()); MapScreen(vm) }
+                val nav = rememberNavController()
+                fun back() { if (nav.previousBackStackEntry != null) nav.popBackStack() }
+                fun showOnMap(v: Vessel) { vm.show(v); nav.popBackStack<OnMap>(inclusive = false) }
+                Box {
+                    // The map stays loaded below the other screens.
+                    MapPane(vm, Modifier.fillMaxSize())
+                    NavHost(nav, OnMap, Modifier.fillMaxSize(), enterTransition = { fadeIn(tween(180)) }, exitTransition = { fadeOut(tween(120)) }) {
+                        composable<OnMap> { MapScreen(vm, { nav.navigate(Finder) { launchSingleTop = true } }, { nav.navigate(DataAndKeys) { launchSingleTop = true } }) { nav.navigate(Details(it)) { launchSingleTop = true } } }
+                        composable<Finder> {
+                            // A ship without a known position can't be shown on the map, so its details open instead.
+                            SearchScreen(hiltViewModel(), ::back, { nav.navigate(DataAndKeys) }) { v -> if (v.pos != null) showOnMap(v) else nav.navigate(Details(v.mmsi)) }
+                        }
+                        composable<Details> { DetailsScreen(hiltViewModel(), ::back) { v, track -> showOnMap(v); if (track) vm.trackOn.value = true } }
+                        composable<DataAndKeys> { SourcesScreen(hiltViewModel(), ::back) }
+                    }
+                }
             }
         }
     }

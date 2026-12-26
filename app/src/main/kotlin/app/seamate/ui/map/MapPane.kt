@@ -79,6 +79,7 @@ private fun connect(owner: LifecycleOwner, map: MapLibreMap, style: Style, c: Se
             launch { vm.me.collect(me::show) }
             launch { vm.settings.seamarks.now.collect { SeamarkLayer.show(style, it) } }
             launch { vm.chosen.collect(ships::showChosen) }
+            launch { vm.track.collect(ships::showTrack) }
             // The world tiles stay until the first live answer for a region is there, so the map is never empty in between.
             launch { vm.feed.state.map { it.world to (it.world || it.loading) }.distinctUntilChanged().collect { (far, tiles) -> ships.showNear(!far); ships.showWorld(tiles) } }
             launch { vm.settings.hidden.collect(ships::filterWorld) }

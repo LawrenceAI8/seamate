@@ -4,19 +4,20 @@ import android.util.Log
 import app.seamate.core.geo.Box
 import app.seamate.core.ship.Vessel
 import app.seamate.core.source.*
+import app.seamate.data.net.PelyrStream
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import javax.inject.*
 
-enum class Trouble { UNREACHABLE, BUSY }
+enum class Trouble { UNREACHABLE, BUSY, /** The user's own key is refused. */ KEY }
 
 /** [world]: the map shows ready-made tiles, because the area is too large for live data. */
-data class FeedState(val world: Boolean = false, val loading: Boolean = true, val connected: Boolean = false, val trouble: Trouble? = null, val updatedMs: Long = 0)
+data class FeedState(val world: Boolean = false, val loading: Boolean = true, /** Names of the streams that are open. */ val live: Set<String> = emptySet(), val trouble: Trouble? = null, val updatedMs: Long = 0)
 
 /** Keeps [fleet] current for the part of the world on the map: a full answer for every new area, and a live stream in between. */
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 @Singleton
-class LiveFeed @Inject constructor(source: VesselDataSource, private val online: Online, private val keys: KeyVault) {
+class LiveFeed @Inject constructor(source: VesselDataSource, private val pelyr: PelyrStream, private val online: Online, private val keys: KeyVault, private val store: ShipStore) {
     @Volatile var source: VesselDataSource = source
     val fleet = LiveFleet()
     private val visible = MutableStateFlow<Box?>(null)
@@ -32,10 +33,14 @@ class LiveFeed @Inject constructor(source: VesselDataSource, private val online:
 
     /** Works until cancelled. Meant to run only while the map can be seen. */
     suspend fun run() = coroutineScope {
+        launch { store.keep(heard) }
         val plans = combine(visible.filterNotNull().debounce(500), keys.stored) { box, _ -> AreaPlanner.plan(box, source.capabilities().areaCap) }.stateIn(this)
+        val areas = plans.filterIsInstance<Plan.Live>().map { it.watch }
         launch { plans.map { it is Plan.World }.distinctUntilChanged().collect { w -> state.update { it.copy(world = w, loading = !w && fetched == null, trouble = if (w) null else it.trouble) } } }
         launch { plans.collectLatest { if (it is Plan.Live) keepFetching(it) } }
-        launch { plans.map { it is Plan.Live }.distinctUntilChanged().collectLatest { if (it) keepListening(plans.filterIsInstance<Plan.Live>().map { p -> p.watch }) else state.update { s -> s.copy(connected = false) } } }
+        launch { combine(plans, keys.stored) { p, k -> (p is Plan.Live) to (Service.OPEN_WATERS in k) }.distinctUntilChanged().collectLatest { (on, _) -> if (on) keepListening(source, areas) } }
+        // The second stream has other stations, and goes on when the first service is down. Positions of the same ship are joined, the newest wins.
+        launch { combine(plans, keys.stored) { p, k -> p is Plan.Live && Service.PELYR in k }.distinctUntilChanged().collectLatest { if (it) keepListening(pelyr, areas) } }
         launch { while (true) { delay(30_000); if (online.now.value) fleet.expire(System.currentTimeMillis()) } }
     }
 
@@ -56,13 +61,13 @@ class LiveFeed @Inject constructor(source: VesselDataSource, private val online:
                 Log.i(TAG, "area ${"%.1f".format(plan.fetch.area)} sq deg: ${ships.size} ships in ${System.currentTimeMillis() - now} ms")
             } catch (e: FeedException) {
                 Log.w(TAG, "area failed: ${e.message}")
-                state.update { it.copy(loading = false, trouble = if (e.status == 429) Trouble.BUSY else Trouble.UNREACHABLE) }
+                state.update { it.copy(loading = false, trouble = when { e.status == 429 -> Trouble.BUSY; e.status == 401 && keys.has(Service.OPEN_WATERS) -> Trouble.KEY; else -> Trouble.UNREACHABLE }) }
                 online.pause(backoff.next(e.retryAfterMs))
             }
         }
     }
 
-    private suspend fun keepListening(boxes: Flow<Box>) {
+    private suspend fun keepListening(from: VesselStream, boxes: Flow<Box>) = try {
         val backoff = Backoff()
         while (true) {
             online.wait()
@@ -70,17 +75,31 @@ class LiveFeed @Inject constructor(source: VesselDataSource, private val online:
             try {
                 coroutineScope {
                     // Several reports a second are joined into one change of the map.
-                    val flush = launch { while (true) { delay(500); val b = synchronized(batch) { batch.toList().also { batch.clear() } }; if (b.isNotEmpty()) { tell(fleet.hear(b)); state.update { it.copy(updatedMs = System.currentTimeMillis()) } } } }
+                    val flush = launch { while (true) { delay(500); val b = synchronized(batch) { batch.toList().also { batch.clear() } }; if (b.isNotEmpty()) { tell(fleet.hear(introduced(b))); state.update { it.copy(updatedMs = System.currentTimeMillis()) } } } }
                     // A connection can die without a word. Even quiet areas have a report within a few minutes, or a new connection does no harm.
-                    source.stream(boxes).timeout(kotlin.time.Duration.parse("4m")).collect { e ->
-                        when (e) { FeedEvent.Connected -> { backoff.reset(); state.update { it.copy(connected = true) }; Log.i(TAG, "stream connected") }; is FeedEvent.Heard -> synchronized(batch) { batch += e.vessel } }
+                    from.stream(boxes).timeout(kotlin.time.Duration.parse("4m")).collect { e ->
+                        when (e) { FeedEvent.Connected -> { backoff.reset(); state.update { it.copy(live = it.live + from.name) }; Log.i(TAG, "${from.name}: stream connected") }; is FeedEvent.Heard -> synchronized(batch) { batch += e.vessel } }
                     }
                     flush.cancel()
                 }
-            } catch (e: TimeoutCancellationException) { Log.w(TAG, "stream silent")
-            } catch (e: FeedException) { state.update { it.copy(connected = false) }; Log.w(TAG, "stream ended: ${e.message}"); online.pause(backoff.next(e.retryAfterMs)) }
-            state.update { it.copy(connected = false) }
+            } catch (e: TimeoutCancellationException) { Log.w(TAG, "${from.name}: stream silent")
+            } catch (e: FeedException) { state.update { it.copy(live = it.live - from.name) }; Log.w(TAG, "${from.name}: stream ended: ${e.message}"); online.pause(if (e.status == 401 || e.status == 403) 600_000 else backoff.next(e.retryAfterMs)) }
+            state.update { it.copy(live = it.live - from.name) }
         }
+    } finally { state.update { it.copy(live = it.live - from.name) } }
+
+    /** A position report has no name or type. For a ship that is new on the map, both may be known from another day. */
+    private suspend fun introduced(reports: List<Vessel>): List<Vessel> {
+        val new = reports.map { it.mmsi }.distinct().filter { fleet[it] == null }
+        if (new.isEmpty()) return reports
+        val known = store.known(new).associateBy { it.mmsi }
+        return reports.map { r -> known[r.mmsi]?.takeIf { fleet[r.mmsi] == null }?.with(r) ?: r }
+    }
+
+    /** Takes in what another part of the app learned about a ship. Returns everything known about it. */
+    fun learn(v: Vessel): Vessel {
+        val joined = if (v.pos != null && v.posMs > System.currentTimeMillis() - LiveFleet.STALE_MS) fleet.hear(listOf(v)).single() else fleet[v.mmsi]?.with(v) ?: v
+        tell(listOf(joined)); return joined
     }
 
     private fun tell(ships: List<Vessel>) { if (ships.isNotEmpty()) heard.tryEmit(ships) }

@@ -1,0 +1,221 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "d6e9fdc5fe0c807b96d4f06e2e361b22",
+    "entities": [
+      {
+        "tableName": "vessel_static",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`mmsi` INTEGER NOT NULL, `name` TEXT COLLATE NOCASE, `imo` INTEGER, `imoSure` INTEGER NOT NULL, `callsign` TEXT, `type` INTEGER, `length` INTEGER, `beam` INTEGER, `draught` REAL, `destination` TEXT, `eta` TEXT, `updatedMs` INTEGER NOT NULL, PRIMARY KEY(`mmsi`))",
+        "fields": [
+          {
+            "fieldPath": "mmsi",
+            "columnName": "mmsi",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "imo",
+            "columnName": "imo",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "imoSure",
+            "columnName": "imoSure",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "callsign",
+            "columnName": "callsign",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "type",
+            "columnName": "type",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "length",
+            "columnName": "length",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "beam",
+            "columnName": "beam",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "draught",
+            "columnName": "draught",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "destination",
+            "columnName": "destination",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "eta",
+            "columnName": "eta",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "updatedMs",
+            "columnName": "updatedMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "mmsi"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_vessel_static_imo",
+            "unique": false,
+            "columnNames": [
+              "imo"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_vessel_static_imo` ON `${TABLE_NAME}` (`imo`)"
+          },
+          {
+            "name": "index_vessel_static_name",
+            "unique": false,
+            "columnNames": [
+              "name"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_vessel_static_name` ON `${TABLE_NAME}` (`name`)"
+          }
+        ]
+      },
+      {
+        "tableName": "last_position",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`mmsi` INTEGER NOT NULL, `lat` REAL NOT NULL, `lon` REAL NOT NULL, `ms` INTEGER NOT NULL, `sog` REAL, `cog` REAL, `heading` INTEGER, `nav` INTEGER, PRIMARY KEY(`mmsi`))",
+        "fields": [
+          {
+            "fieldPath": "mmsi",
+            "columnName": "mmsi",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lat",
+            "columnName": "lat",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lon",
+            "columnName": "lon",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ms",
+            "columnName": "ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sog",
+            "columnName": "sog",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "cog",
+            "columnName": "cog",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "heading",
+            "columnName": "heading",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "nav",
+            "columnName": "nav",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "mmsi"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_last_position_lat",
+            "unique": false,
+            "columnNames": [
+              "lat"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_last_position_lat` ON `${TABLE_NAME}` (`lat`)"
+          },
+          {
+            "name": "index_last_position_ms",
+            "unique": false,
+            "columnNames": [
+              "ms"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_last_position_ms` ON `${TABLE_NAME}` (`ms`)"
+          }
+        ]
+      },
+      {
+        "tableName": "track_point",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`mmsi` INTEGER NOT NULL, `ms` INTEGER NOT NULL, `lat` REAL NOT NULL, `lon` REAL NOT NULL, PRIMARY KEY(`mmsi`, `ms`))",
+        "fields": [
+          {
+            "fieldPath": "mmsi",
+            "columnName": "mmsi",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ms",
+            "columnName": "ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lat",
+            "columnName": "lat",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lon",
+            "columnName": "lon",
+            "affinity": "REAL",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "mmsi",
+            "ms"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'd6e9fdc5fe0c807b96d4f06e2e361b22')"
+    ]
+  }
+}

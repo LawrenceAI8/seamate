@@ -13,5 +13,9 @@ object Icons {
 
     val Locate = icon("locate", ring(12f, 12f, 6f), "M12,2V6M12,18V22M2,12H6M18,12H22")
     val Legend = icon("legend", ring(12f, 12f, 9f), "M12,11V16", "M12,8V8.01")
+    val Search = icon("search", ring(11f, 11f, 6.5f), "M16,16L21,21")
+    val Back = icon("back", "M20,12H4M11,5L4,12L11,19")
+    val Close = icon("close", "M6,6L18,18M18,6L6,18")
+    val Sources = icon("sources", "M4,6A8,3 0 1,0 20,6A8,3 0 1,0 4,6", "M4,6V18A8,3 0 0,0 20,18V6", "M4,12A8,3 0 0,0 20,12")
     val Buoy = icon("buoy", "M9,9H15L18,18H6Z", "M12,9V5", ring(12f, 4f, 1.2f), "M3,21Q6,19 9,21T15,21T21,21")
 }

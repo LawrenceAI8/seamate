@@ -15,16 +15,19 @@ sealed interface FeedEvent {
 /** [retryAfterMs] is set when the provider says how long to wait. */
 class FeedException(message: String, val status: Int = 0, val retryAfterMs: Long? = null, cause: Throwable? = null) : Exception(message, cause)
 
-/** One provider of ship positions. Everything the app shows comes through this, so providers can be exchanged or joined. */
-interface VesselDataSource {
+/** A live stream of ship reports. */
+interface VesselStream {
     val name: String
+    /** Follows the newest of [boxes] over one connection. Fails with [FeedException] when the connection ends; the caller decides about another try. */
+    fun stream(boxes: Flow<Box>): Flow<FeedEvent>
+}
+
+/** One provider of ship positions. Everything the app shows comes through this, so providers can be exchanged or joined. */
+interface VesselDataSource : VesselStream {
     fun capabilities(): Capabilities
 
     /** All ships last heard in [box] within the last 30 minutes. */
     suspend fun snapshot(box: Box): List<Vessel>
-
-    /** Follows the newest of [boxes] over one connection. Fails with [FeedException] when the connection ends; the caller decides about another try. */
-    fun stream(boxes: Flow<Box>): Flow<FeedEvent>
 
     suspend fun vessel(mmsi: Int): VesselDetails?
     suspend fun track(mmsi: Int): List<TrackPoint>
