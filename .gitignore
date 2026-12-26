@@ -1,0 +1,13 @@
+.gradle/
+build/
+dist/
+local.properties
+.idea/
+.claude/
+*.iml
+.kotlin/
+*.jks
+*.keystore
+
+# Release signing key and its password. Keep a copy somewhere safe, never in git.
+signing/

@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">SeaMate</string>
+    <color name="ink">#08161D</color>
+    <color name="icon_sea">#0F6E84</color>
+    <style name="SeaMate" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ink</item>
+    </style>
+    <!-- Replaces the map library's own text. -->
+    <string name="maplibre_mapActionDescription">Map of live ships. Use the button "Ships near me" to read them as a list.</string>
+</resources>
