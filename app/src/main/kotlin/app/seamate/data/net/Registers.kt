@@ -1,8 +1,10 @@
 package app.seamate.data.net
 
+import app.seamate.core.geo.Box
 import app.seamate.core.ship.*
 import app.seamate.core.source.*
 import app.seamate.data.*
+import kotlinx.coroutines.delay
 import kotlinx.serialization.SerializationException
 import okhttp3.ResponseBody
 import retrofit2.Response
@@ -14,6 +16,7 @@ interface RegistersApi {
     @Headers("Accept: application/sparql-results+json") @GET("https://query.wikidata.org/sparql") suspend fun wikidata(@Query("query") query: String): Response<ResponseBody>
     @GET("https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=extmetadata&iiextmetadatafilter=Artist|LicenseShortName") suspend fun credit(@Query("titles") file: String): Response<ResponseBody>
     @GET("https://api.pelyr.com/v1/vessels/search") suspend fun pelyr(@Query("imo") imo: Int): Response<ResponseBody>
+    @GET("https://api.pelyr.com/v1/vessels?max=1000") suspend fun pelyrArea(@Query("bbox") bbox: String): Response<ResponseBody>
     @GET("https://api.vesselapi.com/v1/vessel/{imo}?filter.idType=imo") suspend fun vesselApi(@Path("imo") imo: Int): Response<ResponseBody>
 
     // Questions that only show whether a key works. None of them uses up a monthly allowance.
@@ -50,10 +53,25 @@ class WikidataRegister @Inject constructor(private val api: RegistersApi, privat
 }
 
 @Singleton
-class PelyrRegister @Inject constructor(private val api: RegistersApi, private val keys: KeyVault) : ImoRegister {
+class PelyrRegister @Inject constructor(private val api: RegistersApi, private val keys: KeyVault, private val calls: Calls) : ImoRegister {
     override val label = Service.PELYR.label
     override val usable get() = keys.has(Service.PELYR)
-    override suspend fun find(imo: Int): List<Vessel> = read({ api.pelyr(imo) }, Pelyr::found).orEmpty()
+    override suspend fun find(imo: Int): List<Vessel> {
+        if (calls.pelyr.pausedMs() > 60_000) throw FeedException("asked to wait", 429, calls.pelyr.pausedMs())
+        calls.pelyrSearches.incrementAndGet()
+        // The map uses the same two calls a minute.
+        return try { calls.pelyr.turn(); read({ api.pelyr(imo) }, Pelyr::found).orEmpty() } finally { calls.pelyrSearches.decrementAndGet() }
+    }
+}
+
+/** All ships that Pelyr hears in an area, for users with a free key. It has stations that the main service lacks. */
+@Singleton
+class PelyrArea @Inject constructor(private val api: RegistersApi, private val keys: KeyVault, private val calls: Calls) : AreaSource {
+    override val name = Service.PELYR.label
+    override val usable get() = keys.has(Service.PELYR)
+    override val areaKm2 = Pelyr.WIDE_KM2
+    override suspend fun ready() { do { while (calls.pelyrSearches.get() > 0) delay(500); calls.pelyr.turn() } while (calls.pelyrSearches.get() > 0) }
+    override suspend fun area(box: Box): List<Vessel> = read({ api.pelyrArea("%.4f,%.4f,%.4f,%.4f".format(java.util.Locale.ROOT, box.west, box.south, box.east, box.north)) }, Pelyr::area).orEmpty()
 }
 
 @Singleton

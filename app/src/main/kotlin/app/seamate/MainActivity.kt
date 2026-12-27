@@ -42,6 +42,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Debug builds can show made-up ships: adb shell am start -n app.seamate/.MainActivity --ei ships 10000
         if (BuildConfig.DEBUG) intent.getIntExtra("ships", 0).takeIf { it > 0 }?.let { feed.source = FakeSource(it) }
+        if (BuildConfig.DEBUG) intent.getIntExtra("second", 0).takeIf { it > 0 }?.let { feed.second = FakeArea(it) }
         setContent {
             val theme by settings.theme.now.collectAsStateWithLifecycle(); val units by settings.units.now.collectAsStateWithLifecycle(); val logos by settings.logos.now.collectAsStateWithLifecycle()
             val dark = when (theme) { Theme.SYSTEM -> isSystemInDarkTheme(); Theme.LIGHT -> false; Theme.DARK -> true }

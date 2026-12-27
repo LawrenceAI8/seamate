@@ -30,7 +30,7 @@ class SettingsViewModel @Inject constructor(val keys: KeyVault, val settings: Se
 /** What each service adds, and what a key of the user's own changes. */
 internal val Service.gain get() = when (this) {
     Service.OPEN_WATERS -> "Gives the app its ships, also without a key. A free key makes the live area 4 times larger and the live updates faster."
-    Service.PELYR -> "Finds ships by IMO number, 2 searches a minute, and adds a second live stream with its own stations."
+    Service.PELYR -> "Adds ships from its own stations to the map, also in larger areas such as the whole Red Sea, and finds ships by IMO number."
     Service.VESSEL_API -> "Finds ships by IMO number when the others can't, 150 times a month."
 }
 
@@ -47,7 +47,7 @@ data class SettingsState(val stored: Set<Service> = emptySet(), val left: Map<Se
 fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit) {
     val stored by vm.keys.stored.collectAsStateWithLifecycle(); val credits by vm.pelyr.credits.collectAsStateWithLifecycle()
     val theme by vm.settings.theme.now.collectAsStateWithLifecycle(); val units by vm.settings.units.now.collectAsStateWithLifecycle(); val logos by vm.settings.logos.now.collectAsStateWithLifecycle()
-    fun count() = mapOf(Service.OPEN_WATERS to listOf(vm.calls.areas.left("Map areas and name searches"), vm.calls.tracks.left("Tracks")), Service.PELYR to listOf(vm.calls.pelyr.left("IMO searches")),
+    fun count() = mapOf(Service.OPEN_WATERS to listOf(vm.calls.areas.left("Map areas and name searches"), vm.calls.tracks.left("Tracks")), Service.PELYR to listOf(vm.calls.pelyr.left("Map areas and IMO searches")),
         Service.VESSEL_API to listOf(Left("IMO searches", vm.calls.vesselApiLeft, Settings.VESSEL_API_MONTHLY, "this month")))
     val left by produceState(count(), stored) { while (true) { value = count(); delay(1_000) } }
     var editing by remember { mutableStateOf<Service?>(null) }
@@ -91,7 +91,7 @@ fun SettingsContent(s: SettingsState, onBack: () -> Unit, onTheme: (Theme) -> Un
             Surface(shape = RoundedCornerShape(16.dp), color = c.raised, contentColor = c.text) { Text("Not for navigation. Ships can be missing, late or in the wrong place, and ships far from the coast often are.", Modifier.padding(16.dp, 12.dp).fillMaxWidth(), style = Type.body) }
             Credit("Ship positions", "Open Waters AIS, a free network of volunteer shore receivers (ODbL), with data from AISHub contributors, from the Norwegian Coastal Administration (NLOD 2.0), and from Fintraffic / digitraffic.fi, license CC 4.0 BY.")
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { link("Open Waters", "https://openwaters.io/ais/"); link("AISHub", "https://www.aishub.net"); link("Digitraffic", "https://www.digitraffic.fi/en/") }
-            if (Service.PELYR in s.stored) Credit("Second live stream", listOf("Pelyr, for non-commercial use.").plus(s.pelyrCredits).joinToString(" "))
+            if (Service.PELYR in s.stored) Credit("More ship positions", listOf("AIS data from Pelyr (pelyr.com), Pelyr Data Licence 2.0, for non-commercial use.").plus(s.pelyrCredits).joinToString(" "))
             Credit("Ship facts and photos", "Wikidata (CC0) and Wikimedia Commons. Each photo names its photographer and licence." + if (Service.VESSEL_API in s.stored) " VesselAPI answers searches by IMO number." else "")
             Credit("Port names", "UN/LOCODE, published by the United Nations Economic Commission for Europe.")
             Credit("Company logos", "Trademarks of the companies, shown only to tell ships apart. Files from Wikimedia Commons, made smaller. Which ship belongs to whom comes from Wikidata and can be out of date.")

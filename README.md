@@ -24,7 +24,7 @@ Copyright © 2026 LawrenceAI. All rights reserved. See [LICENSE](LICENSE).
 |---|---|---|
 | [Open Waters AIS](https://openwaters.io/ais/) | not needed; a [free token](https://openwaters.io/account) raises the live area from 100 to 400 square degrees | positions, live stream, world view, tracks, details, name search |
 | [Wikidata](https://www.wikidata.org) and Wikimedia Commons | not needed | IMO numbers, photos |
-| [Pelyr](https://dashboard.pelyr.com/stream) | free account | IMO search (2 a minute), a second live stream |
+| [Pelyr](https://dashboard.pelyr.com/stream) | free account | more ships on the map from its own stations, up to 12 million km² at once; IMO search (both together 2 calls a minute) |
 | [VesselAPI](https://vesselapi.com) | free account | IMO search (150 a month) |
 
 Add keys in the app under **Settings** (the gear at the right end of the search bar). They are stored encrypted with the Android Keystore and sent only to the service they belong to.
@@ -56,7 +56,7 @@ Needs JDK 17 or newer and the Android SDK (platform 37).
 
 `dist/` is never overwritten: raise `versionCode` and `versionName` in `app/build.gradle.kts` for each release. Without `signing/keystore.properties`, the release build works but its APK is unsigned.
 
-Debug builds can show made-up ships, to test the map under load: `adb shell am start -n app.seamate/.MainActivity --ei ships 10000`
+Debug builds can show made-up ships, to test the map under load: `adb shell am start -n app.seamate/.MainActivity --ei ships 10000`. `--ei second 300` stands in for Pelyr.
 
 ## How it is built
 
@@ -70,7 +70,7 @@ Providers sit behind `VesselDataSource` and `ImoRegister`, so another one can be
 ## Known limits
 
 - Positions come from receivers on the shore and arrive 1 to 5 minutes late. Far out at sea, ships are often missing.
-- The live area is limited, so the world view uses ready-made dots that are up to a minute older.
+- The live area is limited, so the world view uses ready-made dots that are up to a minute older. With a Pelyr key, its ships are added to them for up to 12 million km², such as the whole Red Sea: 1,000 at most, new every minute. Its live stream follows the middle 3.3 million km².
 - The free stream carries 20 reports a second. In busy waters, the full refresh every 1 to 3 minutes fills in the rest.
 - An IMO number that no register in use knows can't be found until that ship has appeared on your map.
 - Open Waters is a young service without a promise of uptime.

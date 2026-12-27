@@ -36,6 +36,9 @@ object Pelyr {
     /** A free account may watch 3.5 million km² in total. This leaves some room. */
     const val AREA_KM2 = 3_300_000.0
 
+    /** The largest area asked for at once. The service names no limit for this, but gives 1,000 ships at most, which would be spread too thin over more. */
+    const val WIDE_KM2 = 12_000_000.0
+
     /** [box], cut down around its middle until the free account allows it. */
     fun fit(box: Box): Box = km2(box).let { if (it <= AREA_KM2) box else box.scaled(Math.sqrt(AREA_KM2 / it) * .97) }
 
@@ -67,6 +70,13 @@ object Pelyr {
         val seen = maxOf(millis(r.obj("registry")?.str("last_seen")), millis(r.obj("static")?.str("ts")), millis(r.obj("position")?.str("ts")))
         listOfNotNull(r.obj("registry")?.let { facts(mmsi, it) }, r.obj("static")?.let { facts(mmsi, it) }, r.obj("position")?.let { position(mmsi, it, "ts") }).fold(Vessel(mmsi), Vessel::with) to seen
     }.sortedByDescending { it.second }.map { it.first }
+
+    /** All ships of an area, from https://dashboard.pelyr.com/en/docs/api */
+    fun area(body: String): List<Vessel> = parse(body)["vessels"]?.jsonArray.orEmpty().map { it.jsonObject }.mapNotNull { v ->
+        val mmsi = v.int("mmsi") ?: return@mapNotNull null
+        val at = v.obj("position")?.let { position(mmsi, it, "ts") }?.takeIf { it.pos != null } ?: return@mapNotNull null
+        v.obj("static")?.let { facts(mmsi, it).with(at) } ?: at
+    }
 
     private fun position(mmsi: Int?, d: JsonObject, time: String): Vessel? {
         if (mmsi == null || !Mmsi.isVessel(mmsi)) return null

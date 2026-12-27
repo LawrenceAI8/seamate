@@ -75,13 +75,18 @@ fun RoundButton(icon: ImageVector, label: String, modifier: Modifier = Modifier,
 
 /** One line that says what the map shows and whether it is current. */
 @Composable
-private fun FeedStatus(s: FeedState, count: Int?, hidden: Int) {
+internal fun FeedStatus(s: FeedState, count: Int?, hidden: Int) {
     val text = when {
         s.trouble == Trouble.BUSY -> "The ship service asks for a pause. Trying again soon"
         s.trouble == Trouble.KEY -> "Your Open Waters key is refused. Check it in the settings"
         s.trouble == Trouble.UNREACHABLE && "Pelyr" in s.live && (count ?: 0) > 0 -> "Open Waters can't be reached. Ships come from Pelyr"
         s.trouble == Trouble.UNREACHABLE -> "The ship service can't be reached. Trying again"
         hidden == VesselCategory.entries.size -> "All ship types are switched off"
+        (s.wide || !s.world) && s.second?.trouble == Trouble.KEY -> "Your Pelyr key is refused. Check it in the settings"
+        s.wide && s.second?.trouble != null -> "World view. Pelyr doesn't answer right now"
+        s.wide && s.second?.asking != false -> "World view. Asking Pelyr for more ships"
+        s.wide && count == 0 -> "World view. Pelyr hears no ships here"
+        s.wide && count != null -> "World view with ${Measure.count(count)} ${if (count == 1) "ship" else "ships"} from Pelyr"
         s.world -> "World view. Zoom in for live ships"
         s.loading -> "Loading ships"
         count == 0 -> "No ships heard here"

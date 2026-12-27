@@ -42,6 +42,11 @@ class NetTest {
         val r = server.takeRequest(); assertEquals("query.wikidata.org", r.headers["X-Host"]); assertTrue(r.url.queryParameter("query")!!.contains("\"9768588\""))
     }
 
+    @Test fun `the question for an area`() = runBlocking {
+        answer(200, """{"vessels":[]}"""); retrofit.create(RegistersApi::class.java).pelyrArea("32.0000,12.0000,44.0000,30.0000")
+        val r = server.takeRequest(); assertEquals("api.pelyr.com", r.headers["X-Host"]); assertEquals("/v1/vessels", r.url.encodedPath); assertEquals("32.0000,12.0000,44.0000,30.0000", r.url.queryParameter("bbox")); assertEquals("1000", r.url.queryParameter("max"))
+    }
+
     @Test fun `an unreadable answer is a failure of the service`() { runBlocking { answer(200, "<html>"); assertFailsWith<FeedException> { wikidata().find(9768588) } } }
 
     @Test fun `a key is refused, accepted or can't be checked`() = runBlocking {

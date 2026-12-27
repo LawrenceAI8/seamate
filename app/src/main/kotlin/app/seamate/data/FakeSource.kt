@@ -7,6 +7,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlin.random.Random
 
+/** Stands in for the second service, so that its part of the map can be looked at without a key. Used only by debug builds. */
+class FakeArea(private val count: Int) : AreaSource {
+    override val name = "Simulation"; override val usable = true; override val areaKm2 = Pelyr.WIDE_KM2
+    override suspend fun ready() = delay(1_500)
+    override suspend fun area(box: Box): List<Vessel> = Random(3).let { r -> List(count) { Vessel(212_000_000 + it, LatLon(r.nextDouble(box.south, box.north), Geo.wrapLon(box.west + r.nextDouble() * box.width)), System.currentTimeMillis(), 9.0, r.nextDouble(360.0), name = "SECOND $it", type = listOf(70, 80, 60)[it % 3]) } }
+}
+
 /** Made-up ships for tests and for measuring the map with many of them. Used only by debug builds. */
 class FakeSource(private val count: Int) : VesselDataSource {
     override val name = "Simulation"

@@ -32,6 +32,18 @@ class SourceTest {
         assertEquals(Plan.World, AreaPlanner.plan(Box.WORLD, 400.0))
     }
 
+    @Test fun `the second service covers more than the first`() {
+        val redSea = Box(12.0, 32.0, 30.0, 44.0)
+        assertEquals(Plan.World, AreaPlanner.plan(redSea, 100.0)); assertEquals(Plan.Wide(redSea), AreaPlanner.plan(redSea, 100.0, Pelyr.AREA_KM2)); assertEquals(redSea, Pelyr.fit(redSea), "its stream may follow all of it")
+        assertIs<Plan.Live>(AreaPlanner.plan(Box(18.0, 36.0, 24.0, 40.0), 100.0, Pelyr.AREA_KM2)); assertEquals(Plan.World, AreaPlanner.plan(Box(-35.0, -20.0, 37.0, 52.0), 100.0, Pelyr.WIDE_KM2))
+        val phone = Box(5.0, 31.0, 33.0, 45.0); assertEquals(Plan.Wide(phone), AreaPlanner.plan(phone, 100.0, Pelyr.WIDE_KM2), "the Red Sea as a phone shows it")
+    }
+
+    @Test fun `a turn comes when the allowance does`() = kotlinx.coroutines.runBlocking {
+        val a = Allowance(300) { 1 }; a.turn(); a.used(); val from = System.nanoTime(); a.turn()
+        assertTrue((System.nanoTime() - from) / 1_000_000 >= 250); assertEquals(0, a.waitMs())
+    }
+
     @Test fun `waits grow, vary and obey the service`() {
         val b = Backoff(1_000, 60_000, Random(1)); val waits = List(12) { b.next() }
         waits.forEachIndexed { i, w -> val full = minOf(60_000L, 1_000L shl i); assertTrue(w in full / 2..full, "$i: $w") }

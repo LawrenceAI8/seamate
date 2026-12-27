@@ -90,6 +90,13 @@ class ScreensTest {
         ui.onNodeWithText("17 of 20 left", substring = true).assertExists(); ui.onNodeWithText("0 of 150 left", substring = true).assertExists(); ui.onNodeWithText("Not used", substring = true).assertDoesNotExist()
     }
 
+    @Test fun `the wide view says what the second service adds`() {
+        var s by mutableStateOf(FeedState(world = true, wide = true, second = SecondState())); var n by mutableStateOf<Int?>(0); ui.setContent { SeaTheme { FeedStatus(s, n, 0) } }
+        ui.onNodeWithText("World view. Asking Pelyr for more ships").assertExists(); s = s.copy(second = SecondState(false)); ui.onNodeWithText("World view. Pelyr hears no ships here").assertExists()
+        n = 312; ui.onNodeWithText("World view with 312 ships from Pelyr").assertExists(); s = s.copy(second = SecondState(false, Trouble.KEY)); ui.onNodeWithText("Your Pelyr key is refused", substring = true).assertExists()
+        s = FeedState(world = true, second = null); ui.onNodeWithText("World view. Zoom in for live ships").assertExists()
+    }
+
     @Test fun `all ship types can be switched off and on`() {
         var hidden by mutableStateOf(emptySet<VesselCategory>()); ui.setContent { SeaTheme { ShipTypeList(hidden, {}) { hidden = it } } }
         ui.onNodeWithText("Select all").assertIsNotEnabled(); ui.onNodeWithText("Select none").performClick(); assertEquals(VesselCategory.entries.toSet(), hidden)

@@ -22,6 +22,19 @@ interface VesselStream {
     fun stream(boxes: Flow<Box>): Flow<FeedEvent>
 }
 
+/** A further service that gives all ships of an area at once, also for areas that are too large for the main one. */
+interface AreaSource {
+    val name: String
+    /** False when it needs a key that isn't there. */
+    val usable: Boolean
+    /** The largest area worth asking for, in square kilometres. */
+    val areaKm2: Double
+    /** Waits until the service allows another question. */
+    suspend fun ready()
+    /** All ships the service hears in [box], which must not cross the date line. */
+    suspend fun area(box: Box): List<Vessel>
+}
+
 /** One provider of ship positions. Everything the app shows comes through this, so providers can be exchanged or joined. */
 interface VesselDataSource : VesselStream {
     fun capabilities(): Capabilities

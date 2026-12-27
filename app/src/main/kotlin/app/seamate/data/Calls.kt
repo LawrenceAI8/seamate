@@ -10,13 +10,15 @@ class Calls @Inject constructor(private val keys: KeyVault, private val settings
     /** Map areas and name searches at Open Waters. */
     val areas = Allowance { if (keys.has(Service.OPEN_WATERS)) 60 else 20 }
     val tracks = Allowance { 12 }
-    /** Searches by IMO number at Pelyr. */
+    /** Map areas and searches by IMO number at Pelyr. */
     val pelyr = Allowance { 2 }
+    /** Searches that wait for their turn at Pelyr. They go before the map, because someone is waiting for the answer. */
+    val pelyrSearches = java.util.concurrent.atomic.AtomicInteger()
     val vesselApiLeft get() = settings.vesselApiLeft
 
     private fun allowance(url: HttpUrl) = when (url.host) {
         "ais.openwaters.io" -> if (url.encodedPath == "/v1/vessels") areas else if (url.encodedPath.endsWith("/track")) tracks else null
-        "api.pelyr.com" -> pelyr.takeIf { url.encodedPath == "/v1/vessels/search" }
+        "api.pelyr.com" -> pelyr.takeIf { url.encodedPath == "/v1/vessels" || url.encodedPath == "/v1/vessels/search" }
         else -> null
     }
 

@@ -83,6 +83,7 @@ private fun connect(context: android.content.Context, owner: LifecycleOwner, map
             launch { vm.track.collect(ships::showTrack) }
             // The world tiles stay until the first live answer for a region is there, so the map is never empty in between.
             launch { combine(vm.feed.state, vm.fromMemory) { s, memory -> (s.world && !memory) to ((s.world || s.loading) && !memory) }.distinctUntilChanged().collect { (far, tiles) -> ships.showNear(!far); ships.showWorld(tiles) } }
+            launch { combine(vm.feed.state, vm.fromMemory) { s, memory -> s.wide && !memory }.distinctUntilChanged().collect { ships.showWide(it) } }
             launch { vm.settings.hidden.collect(ships::filterWorld) }
             launch { drawShips(ships, vm, c.night) { moving } }
         }
@@ -95,8 +96,8 @@ private fun connect(context: android.content.Context, owner: LifecycleOwner, map
 private suspend fun drawShips(layer: ShipLayer, vm: MapViewModel, night: Boolean, moving: () -> Boolean) {
     var drawn: Any? = null
     while (true) {
-        val box = vm.view.value; val memory = vm.fromMemory.value; val far = vm.feed.state.value.world && !memory; val hidden = vm.settings.hidden.value; val logos = vm.settings.logos.now.value
-        val now = listOf(vm.feed.fleet.version, box, far, hidden, memory, logos)
+        val box = vm.view.value; val memory = vm.fromMemory.value; val state = vm.feed.state.value; val wide = state.wide && !memory; val far = state.world && !memory && !wide; val hidden = vm.settings.hidden.value; val logos = vm.settings.logos.now.value
+        val now = listOf(vm.feed.fleet.version, box, far, wide, hidden, memory, logos)
         var pause = 250L
         if (box != null && now != drawn && !moving()) {
             drawn = now
@@ -107,11 +108,11 @@ private suspend fun drawShips(layer: ShipLayer, vm: MapViewModel, night: Boolean
                     val seen = around.filter { it.pos!! in box }; vm.newestMs.value = seen.maxOfOrNull { it.posMs } ?: 0
                     val old = System.currentTimeMillis() - LiveFleet.STALE_MS
                     // The company's logo stands above its ship. Reading only the pictures in use keeps the memory small.
-                    val owners = if (logos) around.mapNotNull { v -> vm.lists.companies.of(v)?.let { v.mmsi to it.id } }.toMap() else emptyMap()
-                    Triple(seen.size, ShipGeoJson.of(around, { v -> owners[v.mmsi]?.let(ShipLayer::logoName) }) { it.posMs < old }, layer.missing(owners.values.toSet()).mapNotNull { id -> vm.lists.logo(id, night)?.let { id to it } }.toMap())
+                    val owners = if (logos && !wide) around.mapNotNull { v -> vm.lists.companies.of(v)?.let { v.mmsi to it.id } }.toMap() else emptyMap()
+                    Triple(if (wide) seen.count { it.mmsi in vm.feed.fromSecond } else seen.size, ShipGeoJson.of(around, { v -> owners[v.mmsi]?.let(ShipLayer::logoName) }) { it.posMs < old }, layer.missing(owners.values.toSet()).mapNotNull { id -> vm.lists.logo(id, night)?.let { id to it } }.toMap())
                 }
                 while (moving()) delay(50)
-                layer.add(more); layer.show(text); vm.count.value = n
+                layer.add(more); if (wide) layer.showWide(text) else layer.show(text); vm.count.value = n
                 pause = if (text.length > 400_000) 2_500 else 1_000
             }
         }

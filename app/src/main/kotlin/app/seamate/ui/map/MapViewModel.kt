@@ -25,7 +25,7 @@ class MapViewModel @Inject constructor(val settings: Settings, val online: Onlin
     val goTo = Channel<Move>(Channel.CONFLATED)
     /** The part of the world on the map. */
     val view = MutableStateFlow<Box?>(null)
-    /** Number of ships in view, or null while the world tiles are shown, which can't be counted. */
+    /** Number of ships in view. With the world tiles, which can't be counted, only those from the second service, or null. */
     val count = MutableStateFlow<Int?>(null)
     val chosen = MutableStateFlow<Vessel?>(null)
     /** True while no service answers and the map shows the ships this phone remembers, of any age. */

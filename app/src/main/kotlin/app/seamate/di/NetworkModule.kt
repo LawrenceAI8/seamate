@@ -40,6 +40,7 @@ object NetworkModule {
     @Provides @Singleton fun openWaters(http: OkHttpClient): OpenWatersApi = retrofit(http, OpenWatersSource.BASE + "/").create(OpenWatersApi::class.java)
     @Provides @Singleton fun registers(http: OkHttpClient): RegistersApi = retrofit(http, OpenWatersSource.BASE + "/").create(RegistersApi::class.java)
     @Provides @Singleton fun source(s: OpenWatersSource): VesselDataSource = s
+    @Provides @Singleton fun area(s: PelyrArea): AreaSource = s
 
     @Provides @Singleton fun db(@ApplicationContext context: Context): ShipDb = Room.databaseBuilder(context, ShipDb::class.java, "ships.db").build()
 }

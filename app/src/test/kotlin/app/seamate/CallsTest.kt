@@ -5,6 +5,8 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.seamate.core.ship.Units
 import app.seamate.data.*
+import app.seamate.data.net.*
+import kotlinx.coroutines.*
 import okhttp3.*
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -19,7 +21,13 @@ class CallsTest {
     @Test fun `each call counts for its own service`() {
         call("https://ais.openwaters.io/v1/vessels?bbox=1,2,3,4&max_age=30m"); call("https://ais.openwaters.io/v1/vessels?q=ANNA"); call("https://ais.openwaters.io/v1/vessels/636026627/track"); call("https://api.pelyr.com/v1/vessels/search?imo=9811000")
         call("https://ais.openwaters.io/v1/vessels/636026627"); call("https://ais.openwaters.io/v1/vessels/tiles/3/4/2.mvt"); call("https://tiles.openfreemap.org/styles/dark"); call("https://api.pelyr.com/v1/sources")
-        assertEquals(18, calls.areas.left()); assertEquals(11, calls.tracks.left()); assertEquals(1, calls.pelyr.left()); assertEquals(150, calls.vesselApiLeft)
+        assertEquals(18, calls.areas.left()); assertEquals(11, calls.tracks.left()); assertEquals(1, calls.pelyr.left()); call("https://api.pelyr.com/v1/vessels?max=1000&bbox=1,2,3,4"); assertEquals(0, calls.pelyr.left()); assertEquals(150, calls.vesselApiLeft)
+    }
+
+    @Test fun `a search goes before the map`() = kotlinx.coroutines.runBlocking {
+        val api = retrofit2.Retrofit.Builder().baseUrl("https://localhost/").build().create(RegistersApi::class.java)
+        calls.pelyrSearches.incrementAndGet(); val map = async { PelyrArea(api, KeyVault(app), calls).ready() }
+        delay(700); assertTrue(map.isActive); calls.pelyrSearches.decrementAndGet(); withTimeout(2_000) { map.await() }
     }
 
     @Test fun `a request to wait leaves nothing`() { call("https://ais.openwaters.io/v1/vessels/1/track", 429, "Retry-After", "90"); assertEquals(0, calls.tracks.left()); assertTrue(calls.tracks.waitMs() in 80_000..90_000); assertEquals(20, calls.areas.left()) }

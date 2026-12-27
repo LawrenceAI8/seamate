@@ -54,6 +54,16 @@ class SearchTest {
         val sent = Json.parseToJsonElement(Pelyr.subscribe(Box(59.0, 18.0, 66.0, 26.0))).jsonObject; assertEquals("""[{"west":18.0,"south":59.0,"east":26.0,"north":66.0}]""", sent["bbox"].toString())
     }
 
+    @Test fun `all ships of an area`() {
+        val body = """{"generated_at":"2026-12-27T16:45:30Z","count":4,"truncated":false,"vessels":[
+            {"mmsi":353136000,"position":{"lat":20.5,"lon":38.25,"sog":14.2,"cog":330.1,"heading":331,"nav_status":0,"rot":null,"msg_type":1,"ts":"2026-12-27T16:45:10Z","license":"100","flags":[]},"static":{"name":"EVER GIVEN","type":71,"imo":"9811000","callsign":"H3RC","dest":"SGSIN","draught":15.8,"length":400,"beam":59,"ts":"2026-12-27T16:40:00Z","license":"1"}},
+            {"mmsi":636026627,"position":{"lat":21.0,"lon":38.0,"sog":null,"cog":null,"heading":null,"nav_status":null,"ts":"2026-12-27T15:00:00Z","license":"1"}},
+            {"mmsi":2320717,"position":{"lat":21.0,"lon":38.0,"ts":"2026-12-27T16:45:00Z"}}, {"mmsi":636026628,"position":null}]}"""
+        val (a, b) = Pelyr.area(body).also { assertEquals(2, it.size, "no shore station, and nothing without a place") }
+        assertEquals("EVER GIVEN", a.name); assertEquals(9811000, a.imo); assertEquals(71, a.type); assertEquals(LatLon(20.5, 38.25), a.pos); assertEquals(1798389910000, a.posMs); assertEquals(14.2, a.sog)
+        assertNull(b.name); assertTrue(b.posMs < a.posMs); assertEquals(emptyList(), Pelyr.area("""{"vessels":[]}"""))
+    }
+
     @Test fun `pelyr area`() {
         assertEquals(12_364.0, Pelyr.km2(Box(-.5, 0.0, .5, 1.0)), 5.0)
         val big = Pelyr.fit(Box(-15.0, 170.0, 15.0, -160.0)); assertTrue(Pelyr.km2(big) <= Pelyr.AREA_KM2); assertTrue(Pelyr.km2(big) > 2_000_000); assertTrue(LatLon(0.0, -175.0) in big)
